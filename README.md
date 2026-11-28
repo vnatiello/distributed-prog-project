@@ -5,7 +5,6 @@
 
 **Project:** Extending MapReduce Framework  
 **Team Members:** Franca Lauscher and Vincent Natiello  
-**Instructor:** Professor Vijay K. Garg
 
 ## 1. Project Overview
 
@@ -97,7 +96,7 @@ Combines iterative execution and All-Reduce operations for PageRank computation.
 ## 5. Project Structure
 
 ```text
-extended-mapreduce-framework/
+distributed-prog-project/
 ├── framework/
 │   ├── __init__.py
 │   ├── communication.py
@@ -131,23 +130,10 @@ extended-mapreduce-framework/
 │   └── results/
 │
 ├── tests/
-│   ├── __init__.py
-│   ├── test_all_reduce.py
-│   ├── test_benchmark_pagerank.py
-│   ├── test_cached_iterative_pagerank.py
-│   ├── test_cached_pagerank.py
-│   ├── test_graph_cache.py
-│   ├── test_graph_cache_protocol.py
-│   ├── test_graph_generator.py
-│   ├── test_integrated_pagerank.py
-│   ├── test_iterative_mapreduce.py
+│   ├── test_benchmark.py
+│   ├── test_extensions.py
 │   ├── test_mapreduce.py
-│   ├── test_master_graph_cache.py
-│   ├── test_master_worker.py
-│   ├── test_pagerank.py
-│   ├── test_pagerank_comparison.py
-│   ├── test_word_count.py
-│   └── test_worker_graph_cache.py
+│   └── test_pagerank.py
 │
 ├── demo_all_reduce.py
 ├── demo_baseline_pagerank.py
@@ -157,50 +143,10 @@ extended-mapreduce-framework/
 ├── demo_mapreduce.py
 ├── demo_pagerank.py
 ├── run.py
-├── README.md
-└── requirements.txt
+└── README.md
 ```
 
-## 6. System Requirements
-
-- Python 3.12
-- Linux or Windows Subsystem for Linux (WSL)
-- Python virtual environment (recommended)
-
-No third-party Python dependencies are required.
-
-## 7. Installation
-
-Clone the repository:
-
-```bash
-git clone <repository-url>
-cd extended-mapreduce-framework
-```
-
-Replace `<repository-url>` with the actual Git repository URL.
-
-Create a virtual environment:
-
-```bash
-python3 -m venv .venv
-```
-
-Activate the virtual environment:
-
-```bash
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-The requirements file contains no third-party dependencies.
-
-## 8. Running Demonstrations
+## 6. Running Demonstrations
 
 Run the demonstration scripts from the project root.
 
@@ -242,7 +188,7 @@ python demo_compare_pagerank.py
 
 Additional demonstrations are available in `demo_pagerank.py`.
 
-## 9. Automated Testing
+## 7. Unit Testing
 
 The project uses Python's built-in `unittest` framework.
 
@@ -252,31 +198,15 @@ Run the complete test suite from the project root:
 python -m unittest discover -s tests -v
 ```
 
-### Verified Test Results
+The tests check Word Count against Python's `collections.Counter`. Every PageRank variant is tested with both 1 and 4 workers and is compared against both a sequential reference implementation and a hand-solved graph with 2 workers.
 
-```text
-Ran 197 tests in 3.437s
+They also check for the following:
+1. The controller stops at the correct iteration
+2. All-Reduce gives every worker the same result
+3. A failing task raises an error instead of hanging
+4. A small benchmark run produces every output file
 
-OK
-```
-
-The tests cover:
-
-- Master-worker communication
-- Map and reduce operations
-- Word Count
-- Graph generation
-- PageRank initialization and convergence
-- Iterative execution
-- Graph caching
-- All-Reduce aggregation
-- Integrated PageRank
-- Benchmark functionality
-- Edge cases and parameter validation
-
-All 197 tests passed during the final verification.
-
-## 10. Performance Experiments
+## 8. Performance Experiments
 
 We evaluated four PageRank implementations:
 
@@ -353,7 +283,7 @@ Each comparison uses the same graph size and worker count.
 
 A speedup greater than 1 indicates that the extension is faster than baseline.
 
-## 11. Experimental Results
+## 9. Experimental Results
 
 All 180 primary benchmark executions completed successfully and reported convergence.
 
@@ -380,7 +310,7 @@ Execution times are shown in milliseconds.
 
 These results demonstrate that adding distributed programming patterns can improve functionality without guaranteeing better runtime performance for every workload.
 
-## 12. Limitations
+## 10. Limitations
 
 - The framework uses multiprocessing on one machine rather than a multi-node cluster.
 - Performance is affected by process startup and communication overhead.
@@ -388,17 +318,8 @@ These results demonstrate that adding distributed programming patterns can impro
 - Results depend on graph structure and hardware.
 - The implementation is intended for academic evaluation rather than production-scale distributed computing.
 
-## 13. References
+## 11. References
 
 Dean, J., and Ghemawat, S. (2004). _MapReduce: Simplified Data Processing on Large Clusters._ Proceedings of OSDI.
 
 Additional research references are included in the accompanying term paper.
-
-## 14. Contributors
-
-**Franca Lauscher**  
-**Vincent Natiello**
-
-ECE 382N — Distributed Systems  
-The University of Texas at Austin  
-Fall 2026
