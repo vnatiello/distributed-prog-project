@@ -1,0 +1,4 @@
+
+MapReduce is powerful
+MapReduce processes data
+Data processing is powerful

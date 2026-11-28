@@ -1,0 +1,30 @@
+{
+  "timestamp_utc": "2026-11-26T06:09:40.364700+00:00",
+  "python": "3.12.3",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "cpu_count": 24,
+  "architecture": "Single-machine Python multiprocessing",
+  "timing_scope": "End-to-end wall-clock time",
+  "timing_clock": "time.perf_counter",
+  "measurement_note": "Worker startup, graph setup, iteration execution, and shutdown are included.",
+  "configuration": {
+    "sizes": [
+      10,
+      50,
+      100
+    ],
+    "workers": [
+      1,
+      2,
+      4
+    ],
+    "repeats": 3,
+    "edge_probability": 0.08,
+    "seed": 42,
+    "damping_factor": 0.85,
+    "tolerance": 1e-06,
+    "max_iterations": 100
+  },
+  "completed_runs": 108
+}

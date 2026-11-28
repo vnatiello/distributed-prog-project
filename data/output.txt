@@ -1,0 +1,6 @@
+data	2
+is	2
+mapreduce	2
+powerful	2
+processes	1
+processing	1
