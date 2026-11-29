@@ -1,14 +1,12 @@
+# algorithms/graph_generator.py
+#
+# Graph utilities for PageRank experiments.
 
-# Implement the graph representation and generator
-
-# Graph utilities for our PageRank experiments.
-
+import math
 import random
 
-# creates a small graph with four nodes. it will be used to test PageRank calculations against expected results.
 def create_sample_graph():
-    # Return a small directed graph with four nodes for PageRank testing.
-
+    # Return a small directed graph with four nodes.
     return {
         "A": ["B", "C"],
         "B": ["C"],
@@ -16,82 +14,38 @@ def create_sample_graph():
         "D": [],
     }
 
-# checks that the graph is not empty, that every node has a list of neighbors, and that every destination node exists in the graph.
 def validate_graph(graph):
-    # Validate a directed graph represented by an adjacency list.
-
-    if not isinstance(graph, dict):
-        raise ValueError("Graph must be a dictionary")
-
-    if not graph:
+    # Checks that the graph is not empty, that every node has a list of neighbors, and that every destination node exists in the graph.
+    if (not graph):
         raise ValueError("Graph must contain at least one node")
 
-    nodes = set(graph.keys())
-
-    for node, neighbors in graph.items():
-        if not isinstance(neighbors, list):
-            raise ValueError(
-                f"Neighbors of {node} must be a list"
-            )
-
-        for neighbor in neighbors:
-            if neighbor not in nodes:
-                raise ValueError(
-                    f"Unknown destination node: {neighbor}"
-                )
+    for (node, neighbors) in graph.items():
+        for (neighbor) in neighbors:
+            if (neighbor not in graph):
+                raise ValueError(f"{node} links to unknown node {neighbor}")
 
     return True
 
-# creates larger directed graphs for later experiments. It accepts three parameters:
-def generate_random_graph(
-    num_nodes,
-    edge_probability=0.2,
-    seed=42,
-):
+def generate_random_graph(num_nodes, edge_probability=0.2, seed=42):
     # Generate a reproducible directed random graph.
-    if num_nodes < 1:
-        raise ValueError("num_nodes must be positive")
-
-    if not 0 <= edge_probability <= 1:
-        raise ValueError(
-            "edge_probability must be between 0 and 1"
-        )
-
     rng = random.Random(seed)
+    graph = {node: [] for (node) in range(num_nodes)}
 
-    graph = {
-        node: []
-        for node in range(num_nodes)
-    }
+    if (edge_probability <= 0):
+        return graph
 
-    for source in graph:
-        for destination in graph:
-            if source == destination:
-                continue
+    if (edge_probability >= 1):
+        return {node: [other for (other) in graph if (other != node)] for (node) in graph}
 
-            if rng.random() < edge_probability:
-                graph[source].append(destination)
+    log_miss = math.log(1 - edge_probability)
+
+    for (source) in graph:
+        candidate = -1  # index among the num_nodes - 1 other nodes
+
+        while (True):
+            candidate += 1 + int(math.log(1 - rng.random()) / log_miss)
+            if (candidate >= (num_nodes - 1)):
+                break
+            graph[source].append(candidate if (candidate < source) else candidate + 1)
 
     return graph
-
-
-if __name__ == "__main__":
-    sample_graph = create_sample_graph()
-
-    print("=== Sample PageRank Graph ===")
-
-    for node, neighbors in sample_graph.items():
-        print(f"{node} -> {neighbors}")
-
-    print("\nGraph valid:", validate_graph(sample_graph))
-
-    random_graph = generate_random_graph(
-        num_nodes=5,
-        edge_probability=0.3,
-        seed=42,
-    )
-
-    print("\n=== Random Graph ===")
-
-    for node, neighbors in random_graph.items():
-        print(f"{node} -> {neighbors}")
