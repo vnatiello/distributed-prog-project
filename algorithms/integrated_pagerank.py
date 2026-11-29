@@ -143,13 +143,13 @@ def run_integrated_pagerank(graph, num_workers=4, damping_factor=0.85, tolerance
             return global_error
 
         # PHASE 5: ITERATIVE EXECUTION CONTROLLER
-        final_ranks = initial_ranks
-        while (controller.should_continue()):
-            new_ranks = iteration_fn(final_ranks)
-            controller.record(convergence_fn(final_ranks, new_ranks))
-            final_ranks = new_ranks
+        controller_result = controller.run(
+            initial_state=initial_ranks,
+            iteration_fn=iteration_fn,
+            convergence_fn=convergence_fn,
+        )
 
-        controller_result = controller.summary()
+        final_ranks = controller_result["state"]
 
         # Each iteration performs two All-Reduce rounds:
         # one for dangling mass, one for convergence.

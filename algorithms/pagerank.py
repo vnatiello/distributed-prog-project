@@ -76,43 +76,55 @@ def run_iterative_pagerank(graph, num_workers=4, damping_factor=0.85, tolerance=
     # Run PageRank with the same workers for every iteration until the controller commands them to stop.
     validate_graph(graph)
     controller = IterativeMapReduce(max_iterations=max_iterations, tolerance=tolerance)
-    ranks = initialize_pagerank(graph)
     master = Master(num_workers=num_workers)
-    master.start()
+
+    def page_rank_step(current_ranks):
+        # Execute one traditional MapReduce PageRank job.
+        return pagerank_iteration(master, graph, current_ranks, damping_factor)
 
     try:
-        while (controller.should_continue()):
-            new_ranks = pagerank_iteration(master, graph, ranks, damping_factor)
-            controller.record(calculate_convergence(ranks, new_ranks))
-            ranks = new_ranks
+        # Start workers once and reuse them across iterations.
+        master.start()
+
+        # Let the extension control repeated execution.
+        result = controller.run(
+            initial_state=initialize_pagerank(graph),
+            iteration_fn=page_rank_step,
+            convergence_fn=calculate_convergence,
+        )
     finally:
         master.shutdown()
 
-    return pagerank_result(ranks, controller)
+    return pagerank_result(result)
 
 def run_cached_iterative_pagerank(graph, num_workers=4, damping_factor=0.85, tolerance=1e-6, max_iterations=100):
     # Run iterative PageRank except the graph is sent to and cached by the workers before the first iteration.
     validate_graph(graph)
     controller = IterativeMapReduce(max_iterations=max_iterations, tolerance=tolerance)
-    ranks = initialize_pagerank(graph)
     master = Master(num_workers=num_workers)
-    master.start()
 
     try:
+        master.start()
+
         # Cache graph topology once before iterations begin.
         master.initialize_graph_cache(graph)
-        while (controller.should_continue()):
-            new_ranks = cached_pagerank_iteration(master, graph, ranks, damping_factor)
-            controller.record(calculate_convergence(ranks, new_ranks))
-            ranks = new_ranks
+
+        def iteration_fn(current_ranks):
+            return cached_pagerank_iteration(master, graph, current_ranks, damping_factor)
+
+        result = controller.run(
+            initial_state=initialize_pagerank(graph),
+            iteration_fn=iteration_fn,
+            convergence_fn=calculate_convergence,
+        )
     finally:
         master.shutdown()
 
-    return pagerank_result(ranks, controller)
+    return pagerank_result(result)
 
-def pagerank_result(ranks, controller):
+def pagerank_result(controller_result):
     # Same result format for every PageRank variant.
-    result = controller.summary()
-    result["ranks"] = ranks
+    result = dict(controller_result)
+    result["ranks"] = result.pop("state")
 
     return result

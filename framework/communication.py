@@ -27,7 +27,6 @@ RESULT_STOPPED = "STOPPED"
 
 
 def make_task(task_id, task_type, payload=None):
-
     return {
         "task_id": task_id,
         "type": task_type,
@@ -36,7 +35,6 @@ def make_task(task_id, task_type, payload=None):
 
 
 def make_result(task_id, worker_id, pid, status, value=None, error=None):
-
     return {
         "task_id": task_id,
         "worker_id": worker_id,

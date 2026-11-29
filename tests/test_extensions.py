@@ -9,28 +9,26 @@ from algorithms.pagerank import cached_pagerank_iteration, initialize_pagerank, 
 from extensions.iterative_mapreduce import IterativeMapReduce
 from framework.master import Master
 
+def change(old, new):
+    return abs(old - new)
+
 class IterativeControllerTest(unittest.TestCase):
     def test_stops_at_first_iteration_below_tolerance(self):
-        # Halving each time, the change first drops below 1e-3 at iteration 10 (1/1024).
+        # Halving from 1.0, the change first drops below 1e-3 at iteration 10 (1/1024).
         controller = IterativeMapReduce(max_iterations=100, tolerance=1e-3)
-        change = 1.0
-        while (controller.should_continue()):
-            change /= 2
-            controller.record(change)
+        result = controller.run(1.0, lambda x: x / 2, change)
 
-        result = controller.summary()
         self.assertTrue(result["converged"])
         self.assertEqual(result["iterations"], 10)
 
     def test_reports_nonconvergence_at_limit(self):
         # A computation that never settles must stop at the limit and report it didn't converge.
         controller = IterativeMapReduce(max_iterations=5, tolerance=1e-3)
-        while (controller.should_continue()):
-            controller.record(1.0)
+        result = controller.run(0, lambda x: x + 1, change)
 
-        result = controller.summary()
         self.assertFalse(result["converged"])
         self.assertEqual(result["iterations"], 5)
+        self.assertEqual(result["state"], 5)
 
 class AllReduceTest(unittest.TestCase):
     def test_every_worker_holds_the_global_result(self):

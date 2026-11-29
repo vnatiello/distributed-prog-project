@@ -27,7 +27,6 @@ from framework.communication import (
 
 def worker_main(worker_id, task_queue, result_queue):
     # Process tasks until a STOP message is received.
-
     pid = os.getpid()
 
     print(
@@ -71,6 +70,7 @@ def worker_main(worker_id, task_queue, result_queue):
                 value = []
                 for (key, values) in payload["groups"].items():
                     value.append(execute_reduce(payload["operation"], key, values))
+
             # ------------------------------------------
             # WORKER GRAPH CACHING
             # ------------------------------------------
