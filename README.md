@@ -3,7 +3,6 @@
 **ECE 382N — Distributed Systems**  
 **University of Texas at Austin | Fall 2026**
 
-**Project:** Extending MapReduce Framework  
 **Team Members:** Franca Lauscher and Vincent Natiello  
 
 ## 1. Project Overview
@@ -83,7 +82,7 @@ Introduces repeated computation with iteration tracking, convergence detection, 
 
 ### 4.5 Cached Iterative PageRank
 
-Uses worker-side graph caching to reduce repeated graph-data processing.
+Uses worker-side graph caching where each worker receives its part of the graph once at the beginning.
 
 ### 4.6 All-Reduce
 
@@ -100,7 +99,6 @@ distributed-prog-project/
 ├── framework/
 │   ├── __init__.py
 │   ├── communication.py
-│   ├── graph_cache.py
 │   ├── master.py
 │   └── worker.py
 │
@@ -130,6 +128,7 @@ distributed-prog-project/
 │   └── results/
 │
 ├── tests/
+│   ├── __init__.py
 │   ├── test_benchmark.py
 │   ├── test_extensions.py
 │   ├── test_mapreduce.py
@@ -201,10 +200,12 @@ python -m unittest discover -s tests -v
 The tests check Word Count against Python's `collections.Counter`. Every PageRank variant is tested with both 1 and 4 workers and is compared against both a sequential reference implementation and a hand-solved graph with 2 workers.
 
 They also check for the following:
-1. The controller stops at the correct iteration
-2. All-Reduce gives every worker the same result
-3. A failing task raises an error instead of hanging
-4. A small benchmark run produces every output file
+1. MapReduce output matches a sequential single-process run
+2. The controller stops at the correct iteration and reports when it does not converge
+3. All-Reduce gives every worker the same result
+4. The graph cache sends the graph once instead of every iteration
+5. A failing task raises an error instead of hanging
+6. A small benchmark run produces every output file
 
 ## 8. Performance Experiments
 
@@ -293,19 +294,19 @@ Execution times are shown in milliseconds.
 
 | Nodes | Workers | Baseline | Iterative | Cached | Integrated |
 | ----- | ------- | -------- | --------- | ------ | ---------- |
-| 500   | 1       | 141.13   | 130.29    | 137.21 | 133.63     |
-| 500   | 2       | 162.82   | 162.21    | 171.04 | 174.25     |
-| 500   | 4       | 214.85   | 199.54    | 203.37 | 217.44     |
-| 1000  | 1       | 278.13   | 291.94    | 264.82 | 266.98     |
-| 1000  | 2       | 360.38   | 343.08    | 336.45 | 357.97     |
-| 1000  | 4       | 411.75   | 394.02    | 406.15 | 421.59     |
+| 500   | 1       | 425.61   | 136.90    | 125.27 | 125.50     |
+| 500   | 2       | 385.37   | 81.24     | 81.40  | 92.84      |
+| 500   | 4       | 394.69   | 94.72     | 97.89  | 112.85     |
+| 1000  | 1       | 565.72   | 356.72    | 328.84 | 284.55     |
+| 1000  | 2       | 454.58   | 240.63    | 239.08 | 216.20     |
+| 1000  | 4       | 472.99   | 246.84    | 246.57 | 262.58     |
 
 ### Observations
 
-- Iterative MapReduce frequently outperformed baseline MapReduce.
-- Cached iterative execution provided improvements in several configurations.
-- Integrated PageRank was competitive for some larger workloads.
-- Additional workers did not consistently improve execution time.
+- Iterative MapReduce consistently outperformed baseline MapReduce.
+- Cached iterative execution performed similarly to iterative execution.
+- Integrated PageRank was slower on small graphs and competitive for larger workloads.
+- Two workers improved execution time on larger graphs, but four workers did not improve it further.
 - Process startup, communication, and synchronization overhead affected performance.
 
 These results demonstrate that adding distributed programming patterns can improve functionality without guaranteeing better runtime performance for every workload.

@@ -10,6 +10,7 @@
 import csv
 import math
 import platform
+import random
 import statistics
 import sys
 from datetime import datetime, timezone
@@ -211,6 +212,9 @@ def run_benchmarks(
     total = len(sizes) * len(workers) * repeats * len(ALGORITHMS)
     completed = 0
 
+    # Shuffle the variants' run order each trial.
+    order_rng = random.Random(seed)
+
     for nodes in sizes:
         # Fixed graph for every algorithm, worker count,
         # and trial at a given graph size.
@@ -223,13 +227,15 @@ def run_benchmarks(
 
         for worker_count in workers:
             for trial in range(1, repeats + 1):
-                # Baseline first, providing a correctness
-                # reference for this exact configuration.
-                reference_ranks = None
-                reference_converged = None
+                # Run the variants in a random order so that no
+                # variant is always first, then check each one
+                # against the baseline for this configuration.
+                run_order = list(ALGORITHMS)
+                order_rng.shuffle(run_order)
 
-                for algorithm in ALGORITHMS:
-                    result, elapsed = execute_algorithm(
+                outcomes = {}
+                for algorithm in run_order:
+                    outcomes[algorithm] = execute_algorithm(
                         algorithm=algorithm,
                         graph=graph,
                         num_workers=worker_count,
@@ -238,9 +244,13 @@ def run_benchmarks(
                         max_iterations=max_iterations,
                     )
 
+                reference_ranks = outcomes["baseline"][0]["ranks"]
+                reference_converged = outcomes["baseline"][0]["converged"]
+
+                for algorithm in ALGORITHMS:
+                    result, elapsed = outcomes[algorithm]
+
                     if algorithm == "baseline":
-                        reference_ranks = result["ranks"]
-                        reference_converged = result["converged"]
                         difference = 0.0
                     else:
                         difference = maximum_rank_difference(
