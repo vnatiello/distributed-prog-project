@@ -4,13 +4,12 @@
 # Worker process implementation.
 
 import os
+from collections import defaultdict
 
 from baseline.mapper import execute_map
 from baseline.reducer import execute_reduce
 
 from framework.graph_cache import WorkerGraphCache
-
-from extensions.all_reduce import validate_number
 
 from framework.communication import (
     TASK_PING,
@@ -21,14 +20,27 @@ from framework.communication import (
     TASK_CACHE_GRAPH,
     TASK_MAP_CACHED,
     TASK_CLEAR_CACHE,
-    TASK_ALLREDUCE_CONTRIBUTE,
-    TASK_ALLREDUCE_BROADCAST,
-    TASK_ALLREDUCE_GET,
+    TASK_CACHE_RECORDS,
+    TASK_MAP_CACHED_RECORDS,
     RESULT_SUCCESS,
     RESULT_ERROR,
     RESULT_STOPPED,
     make_result,
 )
+
+
+def combine(operation, pairs):
+    # Combiner (paper section 4.3): merge the values for each key with the reduce function before they
+    # leave this worker, so it sends at most one pair per key instead of one per map output.
+    groups = defaultdict(list)
+
+    for key, value in pairs:
+        groups[key].append(value)
+
+    return [
+        execute_reduce(operation, key, values)
+        for key, values in groups.items()
+    ]
 
 
 def worker_main(worker_id, task_queue, result_queue):
@@ -44,9 +56,8 @@ def worker_main(worker_id, task_queue, result_queue):
     # Graph topology persists across cached MapReduce tasks.
     graph_cache = WorkerGraphCache()
 
-    # Latest global All-Reduce result stored by this worker.
-    allreduce_result = None
-    allreduce_round = None
+    # Input records that are mapped again every iteration, such as k-means points.
+    cached_records = []
 
     while True:
         task = task_queue.get()
@@ -93,23 +104,32 @@ def worker_main(worker_id, task_queue, result_queue):
 
             elif task_type == TASK_MAP:
                 operation = payload["operation"]
-                record = payload["record"]
+                records = payload["records"]
 
-                value = execute_map(
-                    operation,
-                    record,
-                )
+                value = []
+                for record in records:
+                    value.extend(
+                        execute_map(
+                            operation,
+                            record,
+                        )
+                    )
+
+                value = combine(payload["combiner"], value)
 
             elif task_type == TASK_REDUCE:
                 operation = payload["operation"]
-                key = payload["key"]
-                values = payload["values"]
+                groups = payload["groups"]
 
-                value = execute_reduce(
-                    operation,
-                    key,
-                    values,
-                )
+                value = []
+                for key, values in groups.items():
+                    value.append(
+                        execute_reduce(
+                            operation,
+                            key,
+                            values,
+                        )
+                    )
 
             # ------------------------------------------
             # WORKER GRAPH CACHING
@@ -128,14 +148,19 @@ def worker_main(worker_id, task_queue, result_queue):
 
             elif task_type == TASK_MAP_CACHED:
                 operation = payload["operation"]
-                node = payload["node"]
-                rank = payload["rank"]
+                ranks = payload["ranks"]
 
-                value = graph_cache.map_cached(
-                    operation=operation,
-                    node=node,
-                    rank=rank,
-                )
+                value = []
+                for node, rank in ranks.items():
+                    value.extend(
+                        graph_cache.map_cached(
+                            operation=operation,
+                            node=node,
+                            rank=rank,
+                        )
+                    )
+
+                value = combine(payload["combiner"], value)
 
             elif task_type == TASK_CLEAR_CACHE:
                 graph_cache.clear()
@@ -145,64 +170,31 @@ def worker_main(worker_id, task_queue, result_queue):
                 }
 
             # ------------------------------------------
-            # STEP 7: ALL-REDUCE CONTRIBUTION
+            # WORKER RECORD CACHING
             # ------------------------------------------
 
-            elif task_type == TASK_ALLREDUCE_CONTRIBUTE:
-                local_value = payload["value"]
-
-                validate_number(local_value)
-
-                # A new round invalidates the old result.
-                allreduce_result = None
-                allreduce_round = None
-
-                value = local_value
-
-            # ------------------------------------------
-            # STEP 7: ALL-REDUCE BROADCAST
-            # ------------------------------------------
-
-            elif task_type == TASK_ALLREDUCE_BROADCAST:
-                global_value = payload["value"]
-                round_id = payload["round_id"]
-
-                validate_number(global_value)
-
-                if type(round_id) is not int or round_id < 1:
-                    raise ValueError(
-                        "Invalid All-Reduce round ID"
-                    )
-
-                allreduce_result = global_value
-                allreduce_round = round_id
+            elif task_type == TASK_CACHE_RECORDS:
+                cached_records = list(payload["records"])
 
                 value = {
-                    "round_id": allreduce_round,
-                    "global_result": allreduce_result,
+                    "cached_records": len(cached_records),
                 }
 
-            # ------------------------------------------
-            # STEP 7: RETRIEVE BROADCAST RESULT
-            # ------------------------------------------
+            elif task_type == TASK_MAP_CACHED_RECORDS:
+                # Every cached record is paired with the broadcast value, the only input that changes.
+                operation = payload["operation"]
+                broadcast = payload["broadcast"]
 
-            elif task_type == TASK_ALLREDUCE_GET:
-                if allreduce_result is None:
-                    raise RuntimeError(
-                        "No All-Reduce result available"
+                value = []
+                for record in cached_records:
+                    value.extend(
+                        execute_map(
+                            operation,
+                            (record, broadcast),
+                        )
                     )
 
-                requested_round = payload["round_id"]
-
-                if requested_round != allreduce_round:
-                    raise RuntimeError(
-                        "All-Reduce round mismatch"
-                    )
-
-                value = {
-                    "round_id": allreduce_round,
-                    "global_result": allreduce_result,
-                }
+                value = combine(payload["combiner"], value)
 
             else:
                 raise ValueError(

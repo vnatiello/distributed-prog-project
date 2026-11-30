@@ -11,6 +11,8 @@ from algorithms.graph_generator import create_sample_graph
 from algorithms.pagerank import (
     initialize_pagerank,
     pagerank_iteration,
+    prepare_pagerank_records,
+    records_to_ranks,
 )
 from framework.master import Master
 
@@ -34,12 +36,12 @@ def main():
 
         print("\nExecuting one MapReduce PageRank iteration...")
 
-        new_ranks = pagerank_iteration(
+        new_records = pagerank_iteration(
             master=master,
-            graph=graph,
-            ranks=ranks,
+            records=prepare_pagerank_records(graph, ranks),
             damping_factor=0.85,
         )
+        new_ranks = records_to_ranks(new_records)
 
         print("\nUpdated PageRank scores:")
 

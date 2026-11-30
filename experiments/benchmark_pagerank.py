@@ -22,14 +22,12 @@ from algorithms.pagerank import (
     run_iterative_pagerank,
     run_cached_iterative_pagerank,
 )
-from algorithms.integrated_pagerank import run_integrated_pagerank
 
 
 ALGORITHMS = {
     "baseline": run_baseline_pagerank,
     "iterative": run_iterative_pagerank,
     "cached_iterative": run_cached_iterative_pagerank,
-    "integrated": run_integrated_pagerank,
 }
 
 RAW_FIELDS = [

@@ -1,6 +1,6 @@
 
 # communication.py
-
+#
 # Message definitions for master-worker communication.
 
 # Basic worker tasks.
@@ -18,10 +18,9 @@ TASK_CACHE_GRAPH = "CACHE_GRAPH"
 TASK_MAP_CACHED = "MAP_CACHED"
 TASK_CLEAR_CACHE = "CLEAR_CACHE"
 
-# All-Reduce tasks.
-TASK_ALLREDUCE_CONTRIBUTE = "ALLREDUCE_CONTRIBUTE"
-TASK_ALLREDUCE_BROADCAST = "ALLREDUCE_BROADCAST"
-TASK_ALLREDUCE_GET = "ALLREDUCE_GET"
+# Worker-local caching of input records that every iteration maps again.
+TASK_CACHE_RECORDS = "CACHE_RECORDS"
+TASK_MAP_CACHED_RECORDS = "MAP_CACHED_RECORDS"
 
 # Worker result statuses.
 RESULT_SUCCESS = "SUCCESS"

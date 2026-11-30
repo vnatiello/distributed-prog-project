@@ -41,7 +41,7 @@ class WorkerGraphCache:
                 f"Node {node!r} is not present in the worker cache"
             )
 
-        if operation != "pagerank":
+        if operation != "pagerank_cached":
             raise ValueError(
                 f"Unsupported cached Map operation: {operation}"
             )

@@ -1,9 +1,12 @@
 
+# framework/master.py
+#
 # Creates workers and coordinates tasks.
 
 # Master process for coordinating MapReduce workers.
 
 import os
+import pickle
 import queue
 import multiprocessing as mp
 from collections import defaultdict
@@ -17,9 +20,8 @@ from framework.communication import (
     TASK_MAP_CACHED,
     TASK_CACHE_GRAPH,
     TASK_CLEAR_CACHE,
-    TASK_ALLREDUCE_CONTRIBUTE,
-    TASK_ALLREDUCE_BROADCAST,
-    TASK_ALLREDUCE_GET,
+    TASK_CACHE_RECORDS,
+    TASK_MAP_CACHED_RECORDS,
     RESULT_SUCCESS,
     RESULT_STOPPED,
     make_task,
@@ -28,15 +30,9 @@ from framework.communication import (
 from framework.worker import worker_main
 from algorithms.graph_generator import validate_graph
 
-from extensions.all_reduce import (
-    validate_number,
-    validate_operation,
-    reduce_values,
-)
-
 
 class Master:
-    def __init__(self, num_workers=4, timeout=10):
+    def __init__(self, num_workers=4, timeout=10, count_bytes=False):
         if num_workers < 1:
             raise ValueError("num_workers must be positive")
 
@@ -49,9 +45,9 @@ class Master:
         self.next_task_id = 1
         self.started = False
 
-        # Step 7: Last completed All-Reduce round.
-        self.allreduce_round = 0
-        self.last_allreduce_result = None
+        # Measuring message sizes pickles every message a second time, so it is off unless asked for.
+        self.count_bytes = count_bytes
+        self.reset_stats()
 
 
     # WORKER PROCESS MANAGEMENT
@@ -106,6 +102,10 @@ class Master:
 
         self.task_queues[worker_id - 1].put(task)
 
+        self.stats["messages_sent"] += 1
+        if self.count_bytes:
+            self.stats["bytes_sent"] += len(pickle.dumps(task))
+
         return task_id
 
     def collect(self, expected_task_ids):
@@ -142,10 +142,23 @@ class Master:
 
             results[task_id] = result
 
+            self.stats["messages_received"] += 1
+            if self.count_bytes:
+                self.stats["bytes_received"] += len(pickle.dumps(result))
+
         return [
             results[task_id]
             for task_id in expected_task_ids
         ]
+
+    def reset_stats(self):
+        # Start counting messages and bytes from zero.
+        self.stats = {
+            "messages_sent": 0,
+            "messages_received": 0,
+            "bytes_sent": 0,
+            "bytes_received": 0,
+        }
 
 
     # GRAPH CACHE MANAGEMENT
@@ -249,6 +262,74 @@ class Master:
 
         return dict(grouped)
 
+    def split_input(self, input_data):
+        # Give each worker one contiguous piece of the input.
+
+        records = list(input_data)
+        size, extra = divmod(len(records), self.num_workers)
+
+        splits = []
+        start = 0
+
+        for worker_index in range(self.num_workers):
+            end = start + size + (1 if worker_index < extra else 0)
+            splits.append(records[start:end])
+            start = end
+
+        return splits
+
+    def run_reduce_phase(self, intermediate_pairs, reduce_operation):
+        # Shuffle the map output and give the keys out to the workers, one reduce task per worker.
+
+        # SHUFFLE
+        grouped_data = self.shuffle(
+            intermediate_pairs
+        )
+
+        # REDUCE
+        worker_groups = [
+            {}
+            for _ in range(self.num_workers)
+        ]
+
+        for index, (key, values) in enumerate(
+            grouped_data.items()
+        ):
+            worker_groups[index % self.num_workers][key] = values
+
+        reduce_task_ids = []
+
+        for worker_id, groups in enumerate(
+            worker_groups, start=1
+        ):
+            task_id = self.submit(
+                worker_id,
+                TASK_REDUCE,
+                {
+                    "operation": reduce_operation,
+                    "groups": groups,
+                },
+            )
+
+            reduce_task_ids.append(task_id)
+
+        reduce_results = self.collect(
+            reduce_task_ids
+        )
+
+        final_output = {}
+
+        for result in reduce_results:
+            if result["status"] != RESULT_SUCCESS:
+                raise RuntimeError(
+                    f"Reduce task failed: {result}"
+                )
+
+            for key, value in result["value"]:
+                final_output[key] = value
+
+        return final_output
+
     def run_mapreduce(
         self,
         input_data,
@@ -260,20 +341,19 @@ class Master:
         if not self.started:
             raise RuntimeError("Start the master first")
 
-        # MAP
+        # Each worker gets one contiguous split of the input.
         map_task_ids = []
 
-        for index, record in enumerate(input_data):
-            worker_id = (
-                index % self.num_workers
-            ) + 1
-
+        for worker_id, split in enumerate(
+            self.split_input(input_data), start=1
+        ):
             task_id = self.submit(
                 worker_id,
                 TASK_MAP,
                 {
                     "operation": map_operation,
-                    "record": record,
+                    "records": split,
+                    "combiner": reduce_operation,
                 },
             )
 
@@ -293,57 +373,18 @@ class Master:
                 result["value"]
             )
 
-        # SHUFFLE
-        grouped_data = self.shuffle(
-            intermediate_pairs
+        return self.run_reduce_phase(
+            intermediate_pairs,
+            reduce_operation,
         )
-
-        # REDUCE
-        reduce_task_ids = []
-
-        for index, (key, values) in enumerate(
-            grouped_data.items()
-        ):
-            worker_id = (
-                index % self.num_workers
-            ) + 1
-
-            task_id = self.submit(
-                worker_id,
-                TASK_REDUCE,
-                {
-                    "operation": reduce_operation,
-                    "key": key,
-                    "values": values,
-                },
-            )
-
-            reduce_task_ids.append(task_id)
-
-        reduce_results = self.collect(
-            reduce_task_ids
-        )
-
-        final_output = {}
-
-        for result in reduce_results:
-            if result["status"] != RESULT_SUCCESS:
-                raise RuntimeError(
-                    f"Reduce task failed: {result}"
-                )
-
-            key, value = result["value"]
-            final_output[key] = value
-
-        return final_output
 
     # CACHED MAPREDUCE EXECUTION
     def run_cached_mapreduce(
         self,
         graph,
         ranks,
-        map_operation="pagerank",
-        reduce_operation="pagerank",
+        map_operation="pagerank_cached",
+        reduce_operation="pagerank_cached",
     ):
         # Run MapReduce using worker-local graph caches.
 
@@ -357,21 +398,27 @@ class Master:
                 "Graph nodes and PageRank nodes must match"
             )
 
-        # CACHED MAP
-        map_task_ids = []
+        # Each worker gets the current ranks of the nodes it has cached.
+        worker_ranks = [
+            {}
+            for _ in range(self.num_workers)
+        ]
 
         for index, node in enumerate(graph):
-            worker_id = (
-                index % self.num_workers
-            ) + 1
+            worker_ranks[index % self.num_workers][node] = ranks[node]
 
+        map_task_ids = []
+
+        for worker_id, partition_ranks in enumerate(
+            worker_ranks, start=1
+        ):
             task_id = self.submit(
                 worker_id=worker_id,
                 task_type=TASK_MAP_CACHED,
                 payload={
                     "operation": map_operation,
-                    "node": node,
-                    "rank": ranks[node],
+                    "ranks": partition_ranks,
+                    "combiner": reduce_operation,
                 },
             )
 
@@ -391,252 +438,89 @@ class Master:
                 result["value"]
             )
 
-        # SHUFFLE
-        grouped_data = self.shuffle(
-            intermediate_pairs
+        return self.run_reduce_phase(
+            intermediate_pairs,
+            reduce_operation,
         )
 
-        # REDUCE
-        reduce_task_ids = []
-
-        for index, (key, values) in enumerate(
-            grouped_data.items()
-        ):
-            worker_id = (
-                index % self.num_workers
-            ) + 1
-
-            task_id = self.submit(
-                worker_id=worker_id,
-                task_type=TASK_REDUCE,
-                payload={
-                    "operation": reduce_operation,
-                    "key": key,
-                    "values": values,
-                },
-            )
-
-            reduce_task_ids.append(task_id)
-
-        reduce_results = self.collect(
-            reduce_task_ids
-        )
-
-        final_output = {}
-
-        for result in reduce_results:
-            if result["status"] != RESULT_SUCCESS:
-                raise RuntimeError(
-                    f"Reduce task failed: {result}"
-                )
-
-            key, value = result["value"]
-            final_output[key] = value
-
-        return final_output
-
-    # ALL-REDUCE EXTENSION
-    def run_all_reduce(
-        self,
-        values,
-        operation="sum",
-    ):
-        """
-        Execute a master-coordinated All-Reduce.
-
-        Each worker contributes one value.
-        The master reduces all contributions.
-        The global result is broadcast to every worker.
-
-        Returns:
-            {
-                "operation": str,
-                "result": number,
-                "round_id": int,
-                "worker_results": list,
-            }
-        """
+    # CACHED RECORDS MAPREDUCE EXECUTION
+    def initialize_record_cache(self, input_data):
+        # Send each worker its split of the input once, for jobs that map the same records every iteration.
 
         if not self.started:
             raise RuntimeError("Start the master first")
-
-        operation = validate_operation(operation)
-
-        # Accept a list/tuple or a dictionary keyed
-        # by worker ID (1 through num_workers).
-        if isinstance(values, dict):
-            expected_ids = set(
-                range(1, self.num_workers + 1)
-            )
-
-            if set(values) != expected_ids:
-                raise ValueError(
-                    "Values must contain every worker ID"
-                )
-
-            local_values = [
-                values[worker_id]
-                for worker_id in range(
-                    1, self.num_workers + 1
-                )
-            ]
-
-        else:
-            if isinstance(values, (str, bytes)):
-                raise ValueError(
-                    "Values must be a numeric collection"
-                )
-
-            try:
-                local_values = list(values)
-            except TypeError as exc:
-                raise ValueError(
-                    "Values must be iterable"
-                ) from exc
-
-        if len(local_values) != self.num_workers:
-            raise ValueError(
-                "Exactly one value per worker is required"
-            )
-
-        for value in local_values:
-            validate_number(value)
-
-        # PHASE 1: COLLECT WORKER CONTRIBUTIONS
-        contribution_ids = []
-
-        for worker_id, local_value in enumerate(
-            local_values,
-            start=1,
-        ):
-            task_id = self.submit(
-                worker_id=worker_id,
-                task_type=TASK_ALLREDUCE_CONTRIBUTE,
-                payload={"value": local_value},
-            )
-
-            contribution_ids.append(task_id)
-
-        contributions = self.collect(
-            contribution_ids
-        )
-
-        for result in contributions:
-            if result["status"] != RESULT_SUCCESS:
-                raise RuntimeError(
-                    "All-Reduce contribution failed: "
-                    f"{result.get('error')}"
-                )
-
-        # PHASE 2: GLOBAL REDUCTION
-        global_result = reduce_values(
-            [
-                result["value"]
-                for result in contributions
-            ],
-            operation,
-        )
-
-        # PHASE 3: BROADCAST GLOBAL RESULT
-        round_id = self.allreduce_round + 1
-        broadcast_ids = []
-
-        for worker_id in range(
-            1, self.num_workers + 1
-        ):
-            task_id = self.submit(
-                worker_id=worker_id,
-                task_type=TASK_ALLREDUCE_BROADCAST,
-                payload={
-                    "round_id": round_id,
-                    "value": global_result,
-                },
-            )
-
-            broadcast_ids.append(task_id)
-
-        broadcast_results = self.collect(
-            broadcast_ids
-        )
-
-        # PHASE 4: VERIFY BROADCAST
-        for result in broadcast_results:
-            if result["status"] != RESULT_SUCCESS:
-                raise RuntimeError(
-                    "All-Reduce broadcast failed: "
-                    f"{result.get('error')}"
-                )
-
-            worker_value = result["value"]
-
-            if (
-                worker_value["round_id"] != round_id
-                or worker_value["global_result"]
-                != global_result
-            ):
-                raise RuntimeError(
-                    "All-Reduce broadcast mismatch"
-                )
-
-        self.allreduce_round = round_id
-        self.last_allreduce_result = global_result
-
-        return {
-            "operation": operation,
-            "result": global_result,
-            "round_id": round_id,
-            "worker_results": broadcast_results,
-        }
-
-    def get_allreduce_results(self):
-        
-        # Retrieve the latest All-Reduce result from
-        # every worker and verify consistency.
-
-        if not self.started:
-            raise RuntimeError("Start the master first")
-
-        if self.allreduce_round == 0:
-            raise RuntimeError(
-                "No All-Reduce round has completed"
-            )
 
         task_ids = []
 
-        for worker_id in range(
-            1, self.num_workers + 1
+        for worker_id, split in enumerate(
+            self.split_input(input_data), start=1
         ):
-            task_ids.append(
-                self.submit(
-                    worker_id=worker_id,
-                    task_type=TASK_ALLREDUCE_GET,
-                    payload={
-                        "round_id": self.allreduce_round,
-                    },
-                )
+            task_id = self.submit(
+                worker_id=worker_id,
+                task_type=TASK_CACHE_RECORDS,
+                payload={
+                    "records": split,
+                },
             )
+
+            task_ids.append(task_id)
 
         results = self.collect(task_ids)
 
         for result in results:
             if result["status"] != RESULT_SUCCESS:
                 raise RuntimeError(
-                    "All-Reduce retrieval failed: "
+                    "Record cache initialization failed: "
                     f"{result.get('error')}"
                 )
 
-            value = result["value"]
+        return results
 
-            if (
-                value["round_id"] != self.allreduce_round
-                or value["global_result"]
-                != self.last_allreduce_result
-            ):
+    def run_cached_records_mapreduce(
+        self,
+        broadcast,
+        map_operation,
+        reduce_operation,
+    ):
+        # Each worker maps its cached records again with the new broadcast value, so only that value is sent.
+
+        if not self.started:
+            raise RuntimeError("Start the master first")
+
+        # CACHED MAP
+        map_task_ids = []
+
+        for worker_id in range(1, self.num_workers + 1):
+            task_id = self.submit(
+                worker_id=worker_id,
+                task_type=TASK_MAP_CACHED_RECORDS,
+                payload={
+                    "operation": map_operation,
+                    "broadcast": broadcast,
+                    "combiner": reduce_operation,
+                },
+            )
+
+            map_task_ids.append(task_id)
+
+        map_results = self.collect(map_task_ids)
+
+        intermediate_pairs = []
+
+        for result in map_results:
+            if result["status"] != RESULT_SUCCESS:
                 raise RuntimeError(
-                    "Inconsistent All-Reduce result"
+                    f"Cached Map task failed: {result}"
                 )
 
-        return results
+            intermediate_pairs.extend(
+                result["value"]
+            )
+
+        return self.run_reduce_phase(
+            intermediate_pairs,
+            reduce_operation,
+        )
 
     # MASTER-WORKER COMMUNICATION DEMO
     def run_demo(self):

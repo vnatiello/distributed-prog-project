@@ -1,8 +1,13 @@
-# Implement PageRank initialization
-
-# Baseline PageRank algorithm using traditional MapReduce.
+# algorithms/pagerank.py
+#
+# PageRank with the MapReduce framework, in three variants:
+#    1. Baseline - chains independent MapReduce jobs with fresh workers every iteration
+#    2. Iterative - keeps the same set of workers alive for the whole run
+#    3. Cached - similar to Iterative except each worker also keeps its part of the graph between iterations
 
 from algorithms.graph_generator import validate_graph
+from extensions.iterative_mapreduce import IterativeMapReduce
+from framework.master import Master
 
 def initialize_pagerank(graph):
     # Assign an equal initial PageRank score to every node.
@@ -23,7 +28,7 @@ def initialize_pagerank(graph):
 
 
 def calculate_dangling_rank(graph, ranks):
-    # Calculate total rank held by nodes with no outgoing links."""
+    # Calculate total rank held by nodes with no outgoing links.
 
     if set(graph) != set(ranks):
         raise ValueError(
@@ -39,7 +44,6 @@ def calculate_dangling_rank(graph, ranks):
     return dangling_rank
 
 
-# Update PageRank values based on incoming contributions and dangling rank.
 def update_pagerank(
     graph,
     incoming_contributions,
@@ -79,9 +83,8 @@ def update_pagerank(
 
     return new_ranks
 
-# Prepare MapReduce input records for PageRank computation.
 def prepare_pagerank_records(graph, ranks):
-    """Prepare one Map input record for each graph node."""
+    # Prepare one Map input record for each graph node.
 
     validate_graph(graph)
 
@@ -103,32 +106,36 @@ def prepare_pagerank_records(graph, ranks):
 
     return records
 
-# Execute one PageRank iteration using traditional MapReduce.
+def records_to_ranks(records):
+    # Take the current rank out of every (node, neighbors, rank) record.
+    return {node: rank for node, _, rank in records}
+
 def pagerank_iteration(
     master,
-    graph,
-    ranks,
+    records,
     damping_factor=0.85,
 ):
-    """Execute one PageRank iteration using traditional MapReduce."""
+    # Execute one PageRank iteration using traditional MapReduce.
 
-    # STEP 1: Prepare Map input records.
-    records = prepare_pagerank_records(graph, ranks)
-
-    # STEP 2: Calculate dangling-node rank.
-    dangling_rank = calculate_dangling_rank(
-        graph,
-        ranks,
+    # STEP 1: Calculate dangling-node rank.
+    dangling_rank = sum(
+        rank
+        for _, neighbors, rank in records
+        if not neighbors
     )
 
-    # STEP 3: Execute one traditional MapReduce job.
-    incoming_contributions = master.run_mapreduce(
+    # STEP 2: Execute one traditional MapReduce job. Each node's links travel through the job
+    # with it, so the job's output holds everything the next iteration needs.
+    job_output = master.run_mapreduce(
         input_data=records,
         map_operation="pagerank",
         reduce_operation="pagerank",
     )
 
-    # STEP 4: Calculate updated PageRank scores.
+    graph = {node: neighbors for node, (neighbors, _) in job_output.items()}
+    incoming_contributions = {node: incoming for node, (_, incoming) in job_output.items()}
+
+    # STEP 3: Calculate updated PageRank scores.
     new_ranks = update_pagerank(
         graph=graph,
         incoming_contributions=incoming_contributions,
@@ -136,12 +143,11 @@ def pagerank_iteration(
         damping_factor=damping_factor,
     )
 
-    return new_ranks
+    return prepare_pagerank_records(graph, new_ranks)
 
 
-# Implement the convergence calculation
 def calculate_convergence(old_ranks, new_ranks):
-    """Calculate the L1 distance between two PageRank vectors."""
+    # Calculate the L1 distance between two PageRank vectors.
 
     if set(old_ranks) != set(new_ranks):
         raise ValueError(
@@ -156,7 +162,14 @@ def calculate_convergence(old_ranks, new_ranks):
     return difference
 
 
-# Implement repeated baseline PageRank execution
+def calculate_records_convergence(old_records, new_records):
+    # Calculate the L1 distance between the ranks in two sets of records.
+    return calculate_convergence(
+        records_to_ranks(old_records),
+        records_to_ranks(new_records),
+    )
+
+
 def run_baseline_pagerank(
     graph,
     num_workers=4,
@@ -165,8 +178,6 @@ def run_baseline_pagerank(
     max_iterations=100,
 ):
     # Run PageRank using repeated traditional MapReduce jobs.
-
-    from framework.master import Master
 
     validate_graph(graph)
 
@@ -186,50 +197,50 @@ def run_baseline_pagerank(
             "max_iterations must be positive"
         )
 
-    ranks = initialize_pagerank(graph) # Initialize PageRank 
-
-    master = Master(num_workers=num_workers) # create the master and start its workers
+    records = prepare_pagerank_records(graph, initialize_pagerank(graph)) # Initialize PageRank
 
     convergence_history = []
     converged = False
     iterations_completed = 0
 
-    try:
-        master.start() 
+    for iteration in range(1, max_iterations + 1): # Execute repeated MapReduce jobs. This loop controls the number of iterations.
 
-        for iteration in range(1, max_iterations + 1): # Execute repeated MapReduce jobs. This loop controls the number of iterations.
+        # Each iteration is an independent MapReduce job, so it starts and stops its own workers.
+        master = Master(num_workers=num_workers)
 
-            new_ranks = pagerank_iteration(
+        try:
+            master.start()
+
+            new_records = pagerank_iteration(
                 master=master,
-                graph=graph,
-                ranks=ranks,
+                records=records,
                 damping_factor=damping_factor,
             )
+
+        finally:
+            master.shutdown()
 #
-            difference = calculate_convergence(
-                ranks,
-                new_ranks,
-            )
+        difference = calculate_records_convergence(
+            records,
+            new_records,
+        )
 
-            convergence_history.append(difference)
+        convergence_history.append(difference)
 
-            ranks = new_ranks
-            iterations_completed = iteration
+        records = new_records
+        iterations_completed = iteration
 
-            print(
-                f"Iteration {iteration:3d} | "
-                f"Convergence error: {difference:.10f}"
-            )
+        print(
+            f"Iteration {iteration:3d} | "
+            f"Convergence error: {difference:.10f}"
+        )
 
-            if difference < tolerance:
-                converged = True
-                break
-
-    finally:
-        master.shutdown()
+        if difference < tolerance:
+            converged = True
+            break
 
     return {
-        "ranks": ranks,
+        "ranks": records_to_ranks(records),
         "iterations": iterations_completed,
         "converged": converged,
         "final_error": convergence_history[-1],
@@ -237,7 +248,6 @@ def run_baseline_pagerank(
     }
 
 
-# Implement the extended PageRank function
 def run_iterative_pagerank(
     graph,
     num_workers=4,
@@ -246,9 +256,6 @@ def run_iterative_pagerank(
     max_iterations=100,
 ):
     # Run PageRank using the Iterative MapReduce extension.
-
-    from framework.master import Master
-    from extensions.iterative_mapreduce import IterativeMapReduce
 
     # Validate graph and configuration.
     validate_graph(graph)
@@ -262,7 +269,7 @@ def run_iterative_pagerank(
         raise ValueError("Invalid damping factor")
 
     # Initialize PageRank scores.
-    initial_ranks = initialize_pagerank(graph)
+    initial_records = prepare_pagerank_records(graph, initialize_pagerank(graph))
 
     # Create the reusable iteration controller.
     controller = IterativeMapReduce(
@@ -274,13 +281,12 @@ def run_iterative_pagerank(
     master = Master(num_workers=num_workers)
     # Execute one traditional MapReduce PageRank job.
 
-    def page_rank_step(current_ranks):
+    def page_rank_step(current_records):
         # Execute one traditional MapReduce PageRank job.
 
         return pagerank_iteration(
             master=master,
-            graph=graph,
-            ranks=current_ranks,
+            records=current_records,
             damping_factor=damping_factor,
         )
 
@@ -290,9 +296,9 @@ def run_iterative_pagerank(
 
         # Let the extension control repeated execution.
         result = controller.run(
-            initial_state=initial_ranks,
+            initial_state=initial_records,
             iteration_fn=page_rank_step,
-            convergence_fn=calculate_convergence,
+            convergence_fn=calculate_records_convergence,
         )
 
     finally:
@@ -301,7 +307,7 @@ def run_iterative_pagerank(
 
     # Return the same result format as baseline PageRank.
     return {
-        "ranks": result["state"],
+        "ranks": records_to_ranks(result["state"]),
         "iterations": result["iterations"],
         "converged": result["converged"],
         "final_error": result["final_error"],
@@ -309,18 +315,13 @@ def run_iterative_pagerank(
     }
 
 
-# Implement cached PageRank iteration
 def cached_pagerank_iteration(
     master,
     graph,
     ranks,
     damping_factor=0.85,
 ):
-    """
-    Execute one PageRank iteration using cached graph topology.
-
-    The master must already be started and the graph cached.
-    """
+    # Execute one PageRank iteration using cached graph topology.
 
     # Calculate rank held by dangling nodes.
     dangling_rank = calculate_dangling_rank(
@@ -332,8 +333,8 @@ def cached_pagerank_iteration(
     incoming_contributions = master.run_cached_mapreduce(
         graph=graph,
         ranks=ranks,
-        map_operation="pagerank",
-        reduce_operation="pagerank",
+        map_operation="pagerank_cached",
+        reduce_operation="pagerank_cached",
     )
 
     # Apply damping and redistribute dangling rank.
@@ -354,15 +355,7 @@ def run_cached_iterative_pagerank(
     tolerance=1e-6,
     max_iterations=100,
 ):
-    """
-    Run iterative PageRank using worker-local graph caching.
-
-    Graph topology is distributed once.
-    Each iteration sends only node identifiers and ranks.
-    """
-
-    from framework.master import Master
-    from extensions.iterative_mapreduce import IterativeMapReduce
+    # Run iterative PageRank using worker-local graph caching.
 
     validate_graph(graph)
 
