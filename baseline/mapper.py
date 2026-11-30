@@ -57,10 +57,11 @@ def kmeans_mapper(key, value):
 
     point, centers = value
 
-    nearest = min(
-        range(len(centers)),
-        key=lambda index: math.dist(point, centers[index]),
-    )
+    def distance_to_center(index):
+        # Calculate how far the point is from the center at this index.
+        return math.dist(point, centers[index])
+
+    nearest = min(range(len(centers)), key=distance_to_center)
 
     return [(nearest, (point, 1))]
 
