@@ -48,9 +48,7 @@ class WorkerGraphCache:
 
         neighbors = self.graph[node]
 
-        record = (node, neighbors, rank)
-
-        return execute_map(operation, record)
+        return execute_map(operation, node, (neighbors, rank))
 
     def clear(self):
         # Remove all cached graph data.

@@ -84,7 +84,7 @@ def update_pagerank(
     return new_ranks
 
 def prepare_pagerank_records(graph, ranks):
-    # Prepare one Map input record for each graph node.
+    # Prepare one Map input record for each graph node: the node is the key, and its links and rank are the value.
 
     validate_graph(graph)
 
@@ -98,8 +98,7 @@ def prepare_pagerank_records(graph, ranks):
     for node, neighbors in graph.items():
         record = (
             node,
-            neighbors,
-            ranks[node],
+            (neighbors, ranks[node]),
         )
 
         records.append(record)
@@ -107,8 +106,8 @@ def prepare_pagerank_records(graph, ranks):
     return records
 
 def records_to_ranks(records):
-    # Take the current rank out of every (node, neighbors, rank) record.
-    return {node: rank for node, _, rank in records}
+    # Take the current rank out of every (node, (neighbors, rank)) record.
+    return {node: rank for node, (_, rank) in records}
 
 def pagerank_iteration(
     master,
@@ -120,7 +119,7 @@ def pagerank_iteration(
     # STEP 1: Calculate dangling-node rank.
     dangling_rank = sum(
         rank
-        for _, neighbors, rank in records
+        for _, (neighbors, rank) in records
         if not neighbors
     )
 

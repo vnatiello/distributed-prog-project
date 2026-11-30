@@ -23,7 +23,7 @@ def main():
         print("\n=== Traditional MapReduce Demo ===")
 
         result = master.run_mapreduce(
-            input_data=data,
+            input_data=list(enumerate(data)),
             map_operation="emit_one",
             reduce_operation="sum",
         )

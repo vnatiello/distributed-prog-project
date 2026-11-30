@@ -107,11 +107,12 @@ def worker_main(worker_id, task_queue, result_queue):
                 records = payload["records"]
 
                 value = []
-                for record in records:
+                for input_key, input_value in records:
                     value.extend(
                         execute_map(
                             operation,
-                            record,
+                            input_key,
+                            input_value,
                         )
                     )
 
@@ -181,16 +182,17 @@ def worker_main(worker_id, task_queue, result_queue):
                 }
 
             elif task_type == TASK_MAP_CACHED_RECORDS:
-                # Every cached record is paired with the broadcast value, the only input that changes.
+                # Every cached record's value is paired with the broadcast value, the only input that changes.
                 operation = payload["operation"]
                 broadcast = payload["broadcast"]
 
                 value = []
-                for record in cached_records:
+                for input_key, input_value in cached_records:
                     value.extend(
                         execute_map(
                             operation,
-                            (record, broadcast),
+                            input_key,
+                            (input_value, broadcast),
                         )
                     )
 

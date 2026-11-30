@@ -4,62 +4,57 @@
 
 import math
 
-def identity_mapper(record):
-    # Emit a record that is already a key-value pair.
-    key, value = record
+def identity_mapper(key, value):
+    # Emit the input pair unchanged.
     return [(key, value)]
 
 
-def emit_one_mapper(record):
-    # Emit a key with a value of one.
-    return [(record, 1)]
+def emit_one_mapper(key, value):
+    # Emit the value as a key with a value of one.
+    return [(value, 1)]
 
-# Added the Word Count Mapper
-def word_count_mapper(record):
+
+def word_count_mapper(key, value):
     # Convert a line of text into word-count key-value pairs.
 
-    words = record.lower().split()
+    words = value.lower().split()
 
     return [(word, 1) for word in words]
 
 
-# Added the PageRank Mapper
-def pagerank_cached_mapper(record):
+def pagerank_cached_mapper(key, value):
     # Emit outgoing PageRank contributions for one node.
 
-    node, neighbors, rank = record
+    neighbors, rank = value
 
     if not neighbors:
         return []
 
     contribution = rank / len(neighbors) # calculates how much PageRank each outgoing neighbor receives.
 
-# Produces the intermediate key-value pairs.
-    return [
-        (neighbor, contribution) 
-        for neighbor in neighbors
-    ]
+    # Produces the intermediate key-value pairs.
+    return [(neighbor, contribution) for neighbor in neighbors]
 
 
-def pagerank_mapper(record):
+def pagerank_mapper(key, value):
     # Same as pagerank_cached_mapper, but also emits the node's own links so that they reach the next iteration.
     # The cached job doesn't need this, because each worker already keeps its nodes' links.
 
-    node, neighbors, rank = record
+    neighbors, rank = value
 
-    pairs = [(node, (neighbors, 0.0))]
+    pairs = [(key, (neighbors, 0.0))]
 
-    for neighbor, contribution in pagerank_cached_mapper(record):
+    for neighbor, contribution in pagerank_cached_mapper(key, value):
         pairs.append((neighbor, (None, contribution)))
 
     return pairs
 
 
-def kmeans_mapper(record):
+def kmeans_mapper(key, value):
     # Assign one point to its nearest center. The output value is (point, 1) so that the reducer can add up
     # both the points and how many there were.
 
-    point, centers = record
+    point, centers = value
 
     nearest = min(
         range(len(centers)),
@@ -79,7 +74,7 @@ MAP_OPERATIONS = {
 }
 
 
-def execute_map(operation_name, record):
+def execute_map(operation_name, key, value):
     # Execute a registered Map operation.
 
     if operation_name not in MAP_OPERATIONS:
@@ -88,4 +83,4 @@ def execute_map(operation_name, record):
         )
 
     mapper = MAP_OPERATIONS[operation_name]
-    return mapper(record)
+    return mapper(key, value)

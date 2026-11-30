@@ -76,8 +76,9 @@ def kmeans_iteration(
 ):
     # Execute one k-means iteration using traditional MapReduce.
 
-    # STEP 1: Pair every point with the current centers, so the mapper can find the nearest one.
-    records = [(point, centroids) for point in points]
+    # STEP 1: Key every point by its position and pair it with the current centers, so the mapper can find
+    # the nearest one.
+    records = [(index, (point, centroids)) for index, point in enumerate(points)]
 
     # STEP 2: Execute one traditional MapReduce job.
     totals = master.run_mapreduce(input_data=records, map_operation="kmeans", reduce_operation="kmeans")
@@ -189,7 +190,6 @@ def cached_kmeans_iteration(
     centroids,
 ):
     # Execute one k-means iteration using the points cached on the workers.
-    # The master must already be started and the points cached.
 
     # Execute MapReduce without resending the points, only the current centers.
     totals = master.run_cached_records_mapreduce(broadcast=centroids, map_operation="kmeans", reduce_operation="kmeans")
@@ -208,7 +208,6 @@ def run_cached_iterative_kmeans(
     max_iterations=100,
 ):
     # Run iterative k-means using worker-local caching of the points.
-    # The points are sent once, so each iteration sends only the current centers.
 
     initial_centroids = initialize_centroids(points, num_clusters)
     controller = IterativeMapReduce(max_iterations=max_iterations, tolerance=tolerance)
@@ -218,7 +217,7 @@ def run_cached_iterative_kmeans(
         master.start()
 
         # Cache the points once before iterations begin.
-        master.initialize_record_cache(points)
+        master.initialize_record_cache(list(enumerate(points)))
 
         def iteration_fn(current_centroids):
             return cached_kmeans_iteration(master=master, centroids=current_centroids,)

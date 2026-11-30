@@ -30,7 +30,8 @@ def write_output_file(output_path, word_counts):
 def run_word_count(input_path, output_path, num_workers=4):
     # Execute Word Count using the MapReduce framework.
 
-    input_data = read_input_file(input_path)
+    # Key each line by its position in the file.
+    input_data = list(enumerate(read_input_file(input_path)))
 
     master = Master(num_workers=num_workers)
 
