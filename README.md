@@ -278,26 +278,26 @@ All 197 tests passed during the final verification.
 
 ## 10. Performance Experiments
 
-We evaluated four PageRank implementations:
+We evaluated three PageRank implementations:
 
-1. Baseline
-2. Iterative
-3. Cached Iterative
-4. Integrated (Iterative + All-Reduce)
+1. Baseline: a new MapReduce job, with new worker processes, for every iteration
+2. Iterative: the same job every iteration, run by one set of workers that stays alive
+3. Cached Iterative: like Iterative, but each worker keeps its part of the graph, so only the ranks are sent each iteration
 
 ### Experimental Configuration
 
-| Parameter                    | Value                   |
-| ---------------------------- | ----------------------- |
-| Graph sizes                  | 10, 50, 100, 500, 1,000 |
-| Worker counts                | 1, 2, 4                 |
-| Repetitions                  | 3                       |
-| Edge probability             | 0.08                    |
-| Random seed                  | 42                      |
-| Damping factor               | 0.85                    |
-| Convergence tolerance        | 1e-6                    |
-| Maximum iterations           | 100                     |
-| Total primary benchmark runs | 180                     |
+| Parameter                    | Value                                       |
+| ---------------------------- | ------------------------------------------- |
+| Graph sizes                  | 10, 50, 100, 500, 1,000, 2,000, 4,000       |
+| Worker counts                | 1, 2, 4, 8, 16                              |
+| Repetitions                  | 3                                           |
+| Edge probability             | 0.08                                        |
+| Random seed                  | 42                                          |
+| Damping factor               | 0.85                                        |
+| Convergence tolerance        | 1e-6                                        |
+| Maximum iterations           | 100                                         |
+| Total primary benchmark runs | 270                                         |
+| Machine                      | One machine with 16 logical CPUs            |
 
 ### Small-Graph Benchmark
 
@@ -317,6 +317,16 @@ python -m experiments.run_benchmarks \
   --workers 1 2 4 \
   --repeats 3 \
   --output experiments/results/pagerank_large_graphs
+```
+
+### Scaling Benchmark
+
+```bash
+python -m experiments.run_benchmarks \
+  --sizes 1000 2000 4000 \
+  --workers 1 2 4 8 16 \
+  --repeats 3 \
+  --output experiments/results/pagerank_scaling
 ```
 
 ### Benchmark Output
@@ -339,7 +349,6 @@ The framework records:
 - Iteration counts
 - Convergence status
 - Rank differences
-- All-Reduce operation counts
 
 ### Speedup Calculation
 
@@ -355,30 +364,51 @@ A speedup greater than 1 indicates that the extension is faster than baseline.
 
 ## 11. Experimental Results
 
-All 180 primary benchmark executions completed successfully and reported convergence.
+All 270 primary benchmark runs completed and converged. In every run, the three implementations took the same number of iterations and produced the same ranks to within 1e-16.
+
+Execution times are mean end-to-end times in milliseconds, including worker startup.
 
 ### Mean Runtime for Larger Graphs
 
-Execution times are shown in milliseconds.
+| Nodes | Workers | Baseline | Iterative | Cached |
+| ----- | ------- | -------- | --------- | ------ |
+| 500   | 1       | 450.8    | 163.3     | 96.2   |
+| 500   | 2       | 415.4    | 89.2      | 60.1   |
+| 500   | 4       | 349.2    | 74.5      | 58.4   |
+| 1000  | 1       | 621.8    | 365.3     | 120.3  |
+| 1000  | 2       | 571.6    | 286.1     | 130.6  |
+| 1000  | 4       | 453.4    | 236.8     | 108.1  |
 
-| Nodes | Workers | Baseline | Iterative | Cached | Integrated |
-| ----- | ------- | -------- | --------- | ------ | ---------- |
-| 500   | 1       | 141.13   | 130.29    | 137.21 | 133.63     |
-| 500   | 2       | 162.82   | 162.21    | 171.04 | 174.25     |
-| 500   | 4       | 214.85   | 199.54    | 203.37 | 217.44     |
-| 1000  | 1       | 278.13   | 291.94    | 264.82 | 266.98     |
-| 1000  | 2       | 360.38   | 343.08    | 336.45 | 357.97     |
-| 1000  | 4       | 411.75   | 394.02    | 406.15 | 421.59     |
+### Mean Runtime by Graph Size and Worker Count
+
+| Nodes | Edges     | Workers | Baseline | Iterative | Cached |
+| ----- | --------- | ------- | -------- | --------- | ------ |
+| 1000  | 80,285    | 1       | 594.3    | 352.1     | 142.5  |
+| 1000  | 80,285    | 2       | 449.8    | 278.8     | 114.0  |
+| 1000  | 80,285    | 4       | 455.8    | 239.1     | 127.8  |
+| 1000  | 80,285    | 8       | 433.0    | 196.5     | 106.1  |
+| 1000  | 80,285    | 16      | 593.2    | 239.5     | 145.3  |
+| 2000  | 320,140   | 1       | 1696.9   | 1567.0    | 397.7  |
+| 2000  | 320,140   | 2       | 999.0    | 739.1     | 253.8  |
+| 2000  | 320,140   | 4       | 664.0    | 467.3     | 174.3  |
+| 2000  | 320,140   | 8       | 705.6    | 530.9     | 200.2  |
+| 2000  | 320,140   | 16      | 836.0    | 558.7     | 221.2  |
+| 4000  | 1,278,751 | 1       | 7940.8   | 7330.7    | 1347.9 |
+| 4000  | 1,278,751 | 2       | 3572.9   | 3469.6    | 788.8  |
+| 4000  | 1,278,751 | 4       | 2315.7   | 2183.9    | 518.2  |
+| 4000  | 1,278,751 | 8       | 1966.0   | 1775.7    | 452.1  |
+| 4000  | 1,278,751 | 16      | 2440.8   | 1943.3    | 513.8  |
 
 ### Observations
 
-- Iterative MapReduce frequently outperformed baseline MapReduce.
-- Cached iterative execution provided improvements in several configurations.
-- Integrated PageRank was competitive for some larger workloads.
-- Additional workers did not consistently improve execution time.
-- Process startup, communication, and synchronization overhead affected performance.
+- Baseline was the slowest in every configuration. Starting new worker processes for every iteration costs about 0.6–0.8 seconds per run on the small graphs (10–100 nodes), where Iterative and Cached Iterative finish in 43–67 ms.
+- Caching the graph gave the largest improvement, and the gain grew with graph size. Cached Iterative was 1.3–3.0 times faster than Iterative at 500–1,000 nodes, 2.5–3.9 times faster at 2,000 nodes and 3.8–5.4 times faster at 4,000 nodes.
+- On the largest graphs, Baseline and Iterative came close (7.9 and 7.3 seconds at 4,000 nodes on one worker), because resending the graph every iteration outweighs worker startup.
+- More workers helped only on large graphs. At 4,000 nodes, 8 workers were 3.0–4.1 times faster than 1, but at 1,000 nodes the gain was only 1.3–1.8 times.
+- 16 workers were slower than 8 in every configuration, and at 2,000 nodes 4 workers were fastest. All intermediate data passes through the master, which limits how far adding workers helps, and 16 workers plus the master exceed the machine's 16 CPUs.
+- These experiments measure PageRank end-to-end runtime only.
 
-These results demonstrate that adding distributed programming patterns can improve functionality without guaranteeing better runtime performance for every workload.
+Overall, keeping static data on the workers gave the largest and most consistent improvement, while additional workers helped only for large graphs and stopped helping beyond about 8 workers on one machine.
 
 ## 12. Limitations
 
