@@ -2,6 +2,7 @@
 #
 # Reusable Reduce operations for the baseline MapReduce engine.
 
+
 def sum_reducer(key, values):
     # Sum all values associated with one key.
     return (key, sum(values))
@@ -15,7 +16,7 @@ def pagerank_reducer(key, values):
     incoming_rank = 0.0
 
     for node_links, contribution in values:
-        if node_links is not None:
+        if (node_links is not None):
             links = node_links
         incoming_rank += contribution
 
@@ -51,10 +52,9 @@ REDUCE_OPERATIONS = {
 def execute_reduce(operation_name, key, values):
     # Execute a registered Reduce operation.
 
-    if operation_name not in REDUCE_OPERATIONS:
-        raise ValueError(
-            f"Unknown Reduce operation: {operation_name}"
-        )
+    if (operation_name not in REDUCE_OPERATIONS):
+        raise ValueError(f"Unknown Reduce operation: {operation_name}")
 
     reducer = REDUCE_OPERATIONS[operation_name]
+
     return reducer(key, values)

@@ -11,6 +11,7 @@ import random
 from extensions.iterative_mapreduce import IterativeMapReduce
 from framework.master import Master
 
+
 def generate_points(
     num_points,
     num_clusters,

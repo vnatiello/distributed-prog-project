@@ -1,6 +1,5 @@
-
 # worker.py — Defines what each worker does.
-
+#
 # Worker process implementation.
 
 import os
@@ -32,6 +31,7 @@ from framework.communication import (
 def combine(operation, pairs):
     # Combiner (paper section 4.3): merge the values for each key with the reduce function before they
     # leave this worker, so it sends at most one pair per key instead of one per map output.
+
     groups = defaultdict(list)
 
     for key, value in pairs:

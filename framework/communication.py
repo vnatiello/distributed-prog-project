@@ -1,4 +1,3 @@
-
 # communication.py
 #
 # Message definitions for master-worker communication.

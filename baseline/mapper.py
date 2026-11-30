@@ -4,6 +4,7 @@
 
 import math
 
+
 def identity_mapper(key, value):
     # Emit the input pair unchanged.
     return [(key, value)]
@@ -83,4 +84,5 @@ def execute_map(operation_name, key, value):
         )
 
     mapper = MAP_OPERATIONS[operation_name]
+
     return mapper(key, value)

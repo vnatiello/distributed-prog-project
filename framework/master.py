@@ -1,8 +1,5 @@
-
 # framework/master.py
 #
-# Creates workers and coordinates tasks.
-
 # Master process for coordinating MapReduce workers.
 
 import os
@@ -48,7 +45,6 @@ class Master:
         # Measuring message sizes pickles every message a second time, so it is off unless asked for.
         self.count_bytes = count_bytes
         self.reset_stats()
-
 
     # WORKER PROCESS MANAGEMENT
     def start(self):
@@ -153,13 +149,13 @@ class Master:
 
     def reset_stats(self):
         # Start counting messages and bytes from zero.
+
         self.stats = {
             "messages_sent": 0,
             "messages_received": 0,
             "bytes_sent": 0,
             "bytes_received": 0,
         }
-
 
     # GRAPH CACHE MANAGEMENT
     def partition_graph(self, graph):

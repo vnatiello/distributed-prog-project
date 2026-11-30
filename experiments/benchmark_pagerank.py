@@ -23,7 +23,6 @@ from algorithms.pagerank import (
     run_cached_iterative_pagerank,
 )
 
-
 ALGORITHMS = {
     "baseline": run_baseline_pagerank,
     "iterative": run_iterative_pagerank,
@@ -181,6 +180,7 @@ def execute_algorithm(
     elapsed = perf_counter() - start
 
     validate_result(result, graph)
+
     return result, elapsed
 
 
@@ -404,6 +404,7 @@ def save_experiment_results(records, output_dir):
     }
 
     return paths
+
 
 def environment_metadata():
     return {

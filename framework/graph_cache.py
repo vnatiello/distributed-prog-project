@@ -1,6 +1,6 @@
-# This Create a worker-local cache helper
-
-"""Worker-local storage for static graph topology."""
+# framework/graph_cache.py
+#
+# Worker-local storage for static graph topology.
 
 from baseline.mapper import execute_map
 
@@ -52,10 +52,8 @@ class WorkerGraphCache:
 
     def clear(self):
         # Remove all cached graph data.
-
         self.graph.clear()
 
     def size(self):
         # Return the number of cached nodes.
-
         return len(self.graph)

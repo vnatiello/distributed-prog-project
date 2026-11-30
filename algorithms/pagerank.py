@@ -9,6 +9,7 @@ from algorithms.graph_generator import validate_graph
 from extensions.iterative_mapreduce import IterativeMapReduce
 from framework.master import Master
 
+
 def initialize_pagerank(graph):
     # Assign an equal initial PageRank score to every node.
 
@@ -83,6 +84,7 @@ def update_pagerank(
 
     return new_ranks
 
+
 def prepare_pagerank_records(graph, ranks):
     # Prepare one Map input record for each graph node: the node is the key, and its links and rank are the value.
 
@@ -105,9 +107,11 @@ def prepare_pagerank_records(graph, ranks):
 
     return records
 
+
 def records_to_ranks(records):
     # Take the current rank out of every (node, (neighbors, rank)) record.
     return {node: rank for node, (_, rank) in records}
+
 
 def pagerank_iteration(
     master,
@@ -163,6 +167,7 @@ def calculate_convergence(old_ranks, new_ranks):
 
 def calculate_records_convergence(old_records, new_records):
     # Calculate the L1 distance between the ranks in two sets of records.
+
     return calculate_convergence(
         records_to_ranks(old_records),
         records_to_ranks(new_records),
@@ -218,7 +223,7 @@ def run_baseline_pagerank(
 
         finally:
             master.shutdown()
-#
+
         difference = calculate_records_convergence(
             records,
             new_records,
@@ -404,5 +409,3 @@ def run_cached_iterative_pagerank(
 
     finally:
         master.shutdown()
-
-
