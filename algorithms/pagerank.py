@@ -180,6 +180,7 @@ def run_baseline_pagerank(
     damping_factor=0.85,
     tolerance=1e-6,
     max_iterations=100,
+    count_bytes=False,
 ):
     # Run PageRank using repeated traditional MapReduce jobs.
 
@@ -206,11 +207,12 @@ def run_baseline_pagerank(
     convergence_history = []
     converged = False
     iterations_completed = 0
+    iteration_stats = []
 
     for iteration in range(1, max_iterations + 1): # Execute repeated MapReduce jobs. This loop controls the number of iterations.
 
         # Each iteration is an independent MapReduce job, so it starts and stops its own workers.
-        master = Master(num_workers=num_workers)
+        master = Master(num_workers=num_workers, count_bytes=count_bytes)
 
         try:
             master.start()
@@ -220,6 +222,7 @@ def run_baseline_pagerank(
                 records=records,
                 damping_factor=damping_factor,
             )
+            iteration_stats.append(master.take_stats())
 
         finally:
             master.shutdown()
@@ -249,6 +252,7 @@ def run_baseline_pagerank(
         "converged": converged,
         "final_error": convergence_history[-1],
         "convergence_history": convergence_history,
+        "iteration_stats": iteration_stats,
     }
 
 
@@ -258,6 +262,7 @@ def run_iterative_pagerank(
     damping_factor=0.85,
     tolerance=1e-6,
     max_iterations=100,
+    count_bytes=False,
 ):
     # Run PageRank using the Iterative MapReduce extension.
 
@@ -282,17 +287,21 @@ def run_iterative_pagerank(
     )
 
     # Create our existing four-worker MapReduce master.
-    master = Master(num_workers=num_workers)
-    # Execute one traditional MapReduce PageRank job.
+    master = Master(num_workers=num_workers, count_bytes=count_bytes)
+
+    iteration_stats = []
 
     def page_rank_step(current_records):
         # Execute one traditional MapReduce PageRank job.
 
-        return pagerank_iteration(
+        new_records = pagerank_iteration(
             master=master,
             records=current_records,
             damping_factor=damping_factor,
         )
+        iteration_stats.append(master.take_stats())
+
+        return new_records
 
     try:
         # Start workers once and reuse them across iterations.
@@ -316,6 +325,7 @@ def run_iterative_pagerank(
         "converged": result["converged"],
         "final_error": result["final_error"],
         "convergence_history": result["convergence_history"],
+        "iteration_stats": iteration_stats,
     }
 
 
@@ -358,6 +368,7 @@ def run_cached_iterative_pagerank(
     damping_factor=0.85,
     tolerance=1e-6,
     max_iterations=100,
+    count_bytes=False,
 ):
     # Run iterative PageRank using worker-local graph caching.
 
@@ -375,21 +386,26 @@ def run_cached_iterative_pagerank(
         tolerance=tolerance,
     )
 
-    master = Master(num_workers=num_workers)
+    master = Master(num_workers=num_workers, count_bytes=count_bytes)
 
     try:
         master.start()
 
         # Cache graph topology once before iterations begin.
         master.initialize_graph_cache(graph)
+        setup_stats = master.take_stats()
+        iteration_stats = []
 
         def iteration_fn(current_ranks):
-            return cached_pagerank_iteration(
+            new_ranks = cached_pagerank_iteration(
                 master=master,
                 graph=graph,
                 ranks=current_ranks,
                 damping_factor=damping_factor,
             )
+            iteration_stats.append(master.take_stats())
+
+            return new_ranks
 
         result = controller.run(
             initial_state=initial_ranks,
@@ -405,6 +421,8 @@ def run_cached_iterative_pagerank(
             "convergence_history": result[
                 "convergence_history"
             ],
+            "iteration_stats": iteration_stats,
+            "setup_stats": setup_stats,
         }
 
     finally:

@@ -148,14 +148,18 @@ class Master:
         ]
 
     def reset_stats(self):
-        # Start counting messages and bytes from zero.
-
         self.stats = {
             "messages_sent": 0,
             "messages_received": 0,
             "bytes_sent": 0,
             "bytes_received": 0,
         }
+
+    def take_stats(self):
+        stats = self.stats
+        self.reset_stats()
+
+        return stats
 
     # GRAPH CACHE MANAGEMENT
     def partition_graph(self, graph):

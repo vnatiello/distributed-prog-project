@@ -96,6 +96,7 @@ def run_baseline_kmeans(
     num_workers=4,
     tolerance=1e-6,
     max_iterations=100,
+    count_bytes=False,
 ):
     # Run k-means using repeated traditional MapReduce jobs.
 
@@ -113,14 +114,16 @@ def run_baseline_kmeans(
     convergence_history = []
     converged = False
     iterations_completed = 0
+    iteration_stats = []
 
     for iteration in range(1, max_iterations + 1):
         # Each iteration is an independent MapReduce job, so it starts and stops its own workers.
-        master = Master(num_workers=num_workers)
+        master = Master(num_workers=num_workers, count_bytes=count_bytes)
 
         try:
             master.start()
             new_centroids = kmeans_iteration(master=master, points=points, centroids=centroids)
+            iteration_stats.append(master.take_stats())
 
         finally:
             master.shutdown()
@@ -145,6 +148,7 @@ def run_baseline_kmeans(
         "converged": converged,
         "final_error": convergence_history[-1],
         "convergence_history": convergence_history,
+        "iteration_stats": iteration_stats,
     }
 
 
@@ -154,16 +158,21 @@ def run_iterative_kmeans(
     num_workers=4,
     tolerance=1e-6,
     max_iterations=100,
+    count_bytes=False,
 ):
     # Run k-means using the Iterative MapReduce extension.
 
     initial_centroids = initialize_centroids(points, num_clusters)
     controller = IterativeMapReduce(max_iterations=max_iterations, tolerance=tolerance)
-    master = Master(num_workers=num_workers)
+    master = Master(num_workers=num_workers, count_bytes=count_bytes)
+    iteration_stats = []
 
     def kmeans_step(current_centroids):
         # Execute one traditional MapReduce k-means job.
-        return kmeans_iteration(master=master, points=points, centroids=current_centroids)
+        new_centroids = kmeans_iteration(master=master, points=points, centroids=current_centroids)
+        iteration_stats.append(master.take_stats())
+
+        return new_centroids
 
     try:
         # Start workers once and reuse them across iterations.
@@ -183,6 +192,7 @@ def run_iterative_kmeans(
         "converged": result["converged"],
         "final_error": result["final_error"],
         "convergence_history": result["convergence_history"],
+        "iteration_stats": iteration_stats,
     }
 
 
@@ -207,21 +217,27 @@ def run_cached_iterative_kmeans(
     num_workers=4,
     tolerance=1e-6,
     max_iterations=100,
+    count_bytes=False,
 ):
     # Run iterative k-means using worker-local caching of the points.
 
     initial_centroids = initialize_centroids(points, num_clusters)
     controller = IterativeMapReduce(max_iterations=max_iterations, tolerance=tolerance)
-    master = Master(num_workers=num_workers)
+    master = Master(num_workers=num_workers, count_bytes=count_bytes)
 
     try:
         master.start()
 
         # Cache the points once before iterations begin.
         master.initialize_record_cache(list(enumerate(points)))
+        setup_stats = master.take_stats()
+        iteration_stats = []
 
         def iteration_fn(current_centroids):
-            return cached_kmeans_iteration(master=master, centroids=current_centroids,)
+            new_centroids = cached_kmeans_iteration(master=master, centroids=current_centroids)
+            iteration_stats.append(master.take_stats())
+
+            return new_centroids
 
         result = controller.run(initial_state=initial_centroids, iteration_fn=iteration_fn, convergence_fn=calculate_movement)
 
@@ -231,6 +247,8 @@ def run_cached_iterative_kmeans(
             "converged": result["converged"],
             "final_error": result["final_error"],
             "convergence_history": result["convergence_history"],
+            "iteration_stats": iteration_stats,
+            "setup_stats": setup_stats,
         }
 
     finally:

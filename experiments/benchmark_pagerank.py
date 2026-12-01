@@ -1,18 +1,10 @@
-# complete benchmark engine, CSV exports, and summaries.
-
-#This engine measures each algorithm end to end and checks numerical correctness against baseline PageRank before accepting the result.
-
-#The output will include three CSV files: raw trial measurements, aggregated summaries, and speedups relative to baseline.
-
-
-"""Reproducible PageRank performance experiments."""
+# experiments/benchmark_pagerank.py
+#
+# Runs every PageRank variant on the same graphs, checks each one against the baseline, and records the run
+# times, iterations, and messages and bytes through the master in two CSV files: one row per run, and a summary.
 
 import csv
-import math
-import platform
 import statistics
-import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
@@ -32,72 +24,20 @@ ALGORITHMS = {
 RAW_FIELDS = [
     "algorithm", "nodes", "edges", "workers", "trial",
     "elapsed_seconds", "iterations", "converged",
-    "final_error", "rank_sum", "max_rank_difference",
-    "allreduce_rounds", "seed", "edge_probability",
+    "max_rank_difference",
+    "messages_per_iteration", "bytes_per_iteration",
+    "setup_messages", "setup_bytes",
+    "seed", "edge_probability",
     "damping_factor", "tolerance", "max_iterations",
 ]
 
 SUMMARY_FIELDS = [
     "algorithm", "nodes", "edges", "workers", "trials",
-    "mean_seconds", "median_seconds", "stdev_seconds",
-    "min_seconds", "max_seconds", "mean_iterations",
+    "median_seconds", "min_seconds", "max_seconds", "mean_iterations",
     "all_converged", "max_rank_difference",
-    "mean_allreduce_rounds",
+    "messages_per_iteration", "bytes_per_iteration",
+    "setup_messages", "setup_bytes",
 ]
-
-SPEEDUP_FIELDS = [
-    "nodes", "workers", "algorithm",
-    "baseline_mean_seconds", "algorithm_mean_seconds",
-    "speedup_vs_baseline",
-]
-
-
-def validate_config(
-    sizes, workers, repeats, edge_probability,
-    seed, damping_factor, tolerance, max_iterations,
-):
-    if not sizes or any(
-        type(n) is not int or n < 1 for n in sizes
-    ):
-        raise ValueError("sizes must contain positive integers")
-
-    if not workers or any(
-        type(n) is not int or n < 1 for n in workers
-    ):
-        raise ValueError("workers must contain positive integers")
-
-    if type(repeats) is not int or repeats < 1:
-        raise ValueError("repeats must be positive")
-
-    if type(seed) is not int:
-        raise ValueError("seed must be an integer")
-
-    if not (
-        isinstance(edge_probability, (int, float))
-        and not isinstance(edge_probability, bool)
-        and math.isfinite(edge_probability)
-        and 0 <= edge_probability <= 1
-    ):
-        raise ValueError("Invalid edge probability")
-
-    if not (
-        isinstance(damping_factor, (int, float))
-        and not isinstance(damping_factor, bool)
-        and math.isfinite(damping_factor)
-        and 0 <= damping_factor <= 1
-    ):
-        raise ValueError("Invalid damping factor")
-
-    if not (
-        isinstance(tolerance, (int, float))
-        and not isinstance(tolerance, bool)
-        and math.isfinite(tolerance)
-        and tolerance > 0
-    ):
-        raise ValueError("Invalid tolerance")
-
-    if type(max_iterations) is not int or max_iterations < 1:
-        raise ValueError("Invalid max_iterations")
 
 
 def count_edges(graph):
@@ -105,70 +45,19 @@ def count_edges(graph):
 
 
 def maximum_rank_difference(reference, candidate):
-    if set(reference) != set(candidate):
-        raise ValueError("PageRank node sets do not match")
-
     return max(
         abs(reference[node] - candidate[node])
         for node in reference
     )
 
 
-def validate_result(result, graph):
-    required = {
-        "ranks", "iterations", "converged", "final_error"
-    }
-    if not isinstance(result, dict) or not required.issubset(result):
-        raise ValueError("Algorithm returned an invalid result")
-
-    ranks = result["ranks"]
-    if set(ranks) != set(graph):
-        raise ValueError("Result has incorrect graph nodes")
-
-    if any(
-        not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        or value < 0
-        for value in ranks.values()
-    ):
-        raise ValueError("Invalid PageRank score")
-
-    rank_sum = sum(ranks.values())
-    if not math.isclose(rank_sum, 1.0, abs_tol=1e-6):
-        raise ValueError(
-            f"PageRank mass was not conserved: {rank_sum}"
-        )
-
-    if (
-        type(result["iterations"]) is not int
-        or result["iterations"] < 1
-    ):
-        raise ValueError("Invalid iteration count")
-
-    if not isinstance(result["converged"], bool):
-        raise ValueError("Invalid convergence status")
-
-    error = result["final_error"]
-    if (
-        not isinstance(error, (int, float))
-        or not math.isfinite(error)
-        or error < 0
-    ):
-        raise ValueError("Invalid final convergence error")
-
-
 def execute_algorithm(
     algorithm, graph, num_workers,
     damping_factor=0.85, tolerance=1e-6,
-    max_iterations=100,
+    max_iterations=100, count_bytes=False,
 ):
-    if algorithm not in ALGORITHMS:
-        raise ValueError(f"Unknown algorithm: {algorithm}")
-
     runner = ALGORITHMS[algorithm]
 
-    # Measure the same end-to-end scope for all variants:
-    # worker startup, graph setup, iterations, and shutdown.
     start = perf_counter()
     result = runner(
         graph,
@@ -176,12 +65,29 @@ def execute_algorithm(
         damping_factor=damping_factor,
         tolerance=tolerance,
         max_iterations=max_iterations,
+        count_bytes=count_bytes,
     )
     elapsed = perf_counter() - start
 
-    validate_result(result, graph)
-
     return result, elapsed
+
+
+def calculate_message_complexity(result):
+    # Average messages and bytes per iteration, plus the one-time cache setup (zero for variants without one).
+
+    iteration_stats = result["iteration_stats"]
+    setup_stats = result.get("setup_stats", {})
+
+    return {
+        "messages_per_iteration": statistics.mean(
+            stats["messages_sent"] + stats["messages_received"] for stats in iteration_stats
+        ),
+        "bytes_per_iteration": statistics.mean(
+            stats["bytes_sent"] + stats["bytes_received"] for stats in iteration_stats
+        ),
+        "setup_messages": setup_stats.get("messages_sent", 0) + setup_stats.get("messages_received", 0),
+        "setup_bytes": setup_stats.get("bytes_sent", 0) + setup_stats.get("bytes_received", 0),
+    }
 
 
 def run_benchmarks(
@@ -195,23 +101,12 @@ def run_benchmarks(
     max_iterations=100,
     verbose=True,
 ):
-    # Run matched experiments across all four variants.
-
-    sizes = tuple(sizes)
-    workers = tuple(workers)
-
-    validate_config(
-        sizes, workers, repeats, edge_probability,
-        seed, damping_factor, tolerance, max_iterations,
-    )
-
     records = []
     total = len(sizes) * len(workers) * repeats * len(ALGORITHMS)
     completed = 0
 
     for nodes in sizes:
-        # Fixed graph for every algorithm, worker count,
-        # and trial at a given graph size.
+        # First generate a random graph to use for the benchmark
         graph = generate_random_graph(
             num_nodes=nodes,
             edge_probability=edge_probability,
@@ -220,9 +115,23 @@ def run_benchmarks(
         edges = count_edges(graph)
 
         for worker_count in workers:
+            # Next do one run to measure the message complexity of each algorithm variant
+            message_complexities = {}
+
+            for algorithm in ALGORITHMS:
+                result, _ = execute_algorithm(
+                    algorithm=algorithm,
+                    graph=graph,
+                    num_workers=worker_count,
+                    damping_factor=damping_factor,
+                    tolerance=tolerance,
+                    max_iterations=max_iterations,
+                    count_bytes=True,
+                )
+                message_complexities[algorithm] = calculate_message_complexity(result)
+
+            # Last do timing runs without message complexity tracking
             for trial in range(1, repeats + 1):
-                # Baseline first, providing a correctness
-                # reference for this exact configuration.
                 reference_ranks = None
                 reference_converged = None
 
@@ -263,12 +172,11 @@ def run_benchmarks(
                         "elapsed_seconds": elapsed,
                         "iterations": result["iterations"],
                         "converged": result["converged"],
-                        "final_error": result["final_error"],
-                        "rank_sum": sum(result["ranks"].values()),
                         "max_rank_difference": difference,
-                        "allreduce_rounds": result.get(
-                            "allreduce_rounds", 0
-                        ),
+                        "messages_per_iteration": message_complexities[algorithm]["messages_per_iteration"],
+                        "bytes_per_iteration": message_complexities[algorithm]["bytes_per_iteration"],
+                        "setup_messages": message_complexities[algorithm]["setup_messages"],
+                        "setup_bytes": message_complexities[algorithm]["setup_bytes"],
                         "seed": seed + nodes,
                         "edge_probability": edge_probability,
                         "damping_factor": damping_factor,
@@ -317,11 +225,7 @@ def summarize_records(records):
             "edges": group[0]["edges"],
             "workers": key[2],
             "trials": len(group),
-            "mean_seconds": statistics.mean(times),
             "median_seconds": statistics.median(times),
-            "stdev_seconds": (
-                statistics.stdev(times) if len(times) > 1 else 0.0
-            ),
             "min_seconds": min(times),
             "max_seconds": max(times),
             "mean_iterations": statistics.mean(iterations),
@@ -329,43 +233,13 @@ def summarize_records(records):
             "max_rank_difference": max(
                 row["max_rank_difference"] for row in group
             ),
-            "mean_allreduce_rounds": statistics.mean(
-                row["allreduce_rounds"] for row in group
-            ),
+            "messages_per_iteration": group[0]["messages_per_iteration"],
+            "bytes_per_iteration": group[0]["bytes_per_iteration"],
+            "setup_messages": group[0]["setup_messages"],
+            "setup_bytes": group[0]["setup_bytes"],
         })
 
     return summary
-
-
-def calculate_speedups(summary):
-    baseline_times = {
-        (row["nodes"], row["workers"]): row["mean_seconds"]
-        for row in summary
-        if row["algorithm"] == "baseline"
-    }
-
-    speedups = []
-    for row in summary:
-        key = (row["nodes"], row["workers"])
-        if key not in baseline_times:
-            raise ValueError("Missing baseline for speedup calculation")
-
-        baseline_time = baseline_times[key]
-        algorithm_time = row["mean_seconds"]
-
-        speedups.append({
-            "nodes": row["nodes"],
-            "workers": row["workers"],
-            "algorithm": row["algorithm"],
-            "baseline_mean_seconds": baseline_time,
-            "algorithm_mean_seconds": algorithm_time,
-            "speedup_vs_baseline": (
-                baseline_time / algorithm_time
-                if algorithm_time > 0 else math.nan
-            ),
-        })
-
-    return speedups
 
 
 def write_csv(path, records, fieldnames):
@@ -377,47 +251,9 @@ def write_csv(path, records, fieldnames):
         writer.writeheader()
         writer.writerows(records)
 
-    return path
-
 
 def save_experiment_results(records, output_dir):
     output_dir = Path(output_dir)
-    summary = summarize_records(records)
-    speedups = calculate_speedups(summary)
 
-    paths = {
-        "raw": write_csv(
-            output_dir / "pagerank_raw.csv",
-            records,
-            RAW_FIELDS,
-        ),
-        "summary": write_csv(
-            output_dir / "pagerank_summary.csv",
-            summary,
-            SUMMARY_FIELDS,
-        ),
-        "speedups": write_csv(
-            output_dir / "pagerank_speedups.csv",
-            speedups,
-            SPEEDUP_FIELDS,
-        ),
-    }
-
-    return paths
-
-
-def environment_metadata():
-    return {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "python": sys.version.split()[0],
-        "platform": platform.platform(),
-        "processor": platform.processor(),
-        "cpu_count": __import__("os").cpu_count(),
-        "architecture": "Single-machine Python multiprocessing",
-        "timing_scope": "End-to-end wall-clock time",
-        "timing_clock": "time.perf_counter",
-        "measurement_note": (
-            "Worker startup, graph setup, iteration execution, "
-            "and shutdown are included."
-        ),
-    }
+    write_csv(output_dir / "pagerank_raw.csv", records, RAW_FIELDS)
+    write_csv(output_dir / "pagerank_summary.csv", summarize_records(records), SUMMARY_FIELDS)

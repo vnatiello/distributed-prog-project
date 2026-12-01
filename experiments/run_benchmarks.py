@@ -1,31 +1,35 @@
-
-# It supports a quick test and a larger experiment without modifying the benchmark engine.
-
-"""Command-line runner for PageRank benchmarks."""
+# experiments/run_benchmarks.py
+#
+# Command-line runner for the PageRank and k-means benchmarks: sizes, worker counts, repeats, the edge
+# probability (PageRank) or number of clusters (k-means), and where to save the results. The other settings use
+# each benchmark's defaults, which are recorded in every row.
 
 import argparse
-import json
-from pathlib import Path
 
-from experiments.benchmark_pagerank import (
-    environment_metadata,
-    run_benchmarks,
-    save_experiment_results,
-    summarize_records,
-)
+from experiments import benchmark_kmeans, benchmark_pagerank
+
+DEFAULT_SIZES = {
+    "pagerank": [10, 50, 100],
+    "kmeans": [10000, 100000],
+}
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Benchmark four PageRank implementations"
+        description="Benchmark the three PageRank or k-means implementations"
     )
 
+    parser.add_argument(
+        "--workload",
+        choices=["pagerank", "kmeans"],
+        default="pagerank",
+        help="Algorithm to benchmark (default: pagerank)",
+    )
     parser.add_argument(
         "--sizes",
         type=int,
         nargs="+",
-        default=[10, 50, 100],
-        help="Graph sizes (default: 10 50 100)",
+        help="Graph sizes for PageRank or numbers of points for k-means (default: 10 50 100 or 10000 100000)",
     )
     parser.add_argument(
         "--workers",
@@ -44,26 +48,13 @@ def parse_args(argv=None):
         "--edge-probability",
         type=float,
         default=0.08,
+        help="PageRank only (default: 0.08)",
     )
     parser.add_argument(
-        "--seed",
+        "--clusters",
         type=int,
-        default=42,
-    )
-    parser.add_argument(
-        "--tolerance",
-        type=float,
-        default=1e-6,
-    )
-    parser.add_argument(
-        "--max-iterations",
-        type=int,
-        default=100,
-    )
-    parser.add_argument(
-        "--damping-factor",
-        type=float,
-        default=0.85,
+        default=16,
+        help="k-means only (default: 16)",
     )
     parser.add_argument(
         "--output",
@@ -76,72 +67,25 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    sizes = args.sizes or DEFAULT_SIZES[args.workload]
 
-    output_dir = Path(args.output)
-
-    print("=" * 65)
-    print("STEP 9: EXTENDED MAPREDUCE PERFORMANCE EXPERIMENTS")
-    print("=" * 65)
-
-    print(f"Graph sizes: {args.sizes}")
-    print(f"Worker counts: {args.workers}")
-    print(f"Repeats: {args.repeats}")
-    print(f"Edge probability: {args.edge_probability}")
-    print(f"Random seed: {args.seed}")
-
-    records = run_benchmarks(
-        sizes=args.sizes,
-        workers=args.workers,
-        repeats=args.repeats,
-        edge_probability=args.edge_probability,
-        seed=args.seed,
-        damping_factor=args.damping_factor,
-        tolerance=args.tolerance,
-        max_iterations=args.max_iterations,
-    )
-
-    paths = save_experiment_results(
-        records,
-        output_dir,
-    )
-
-    metadata = environment_metadata()
-    metadata["configuration"] = {
-        "sizes": args.sizes,
-        "workers": args.workers,
-        "repeats": args.repeats,
-        "edge_probability": args.edge_probability,
-        "seed": args.seed,
-        "damping_factor": args.damping_factor,
-        "tolerance": args.tolerance,
-        "max_iterations": args.max_iterations,
-    }
-    metadata["completed_runs"] = len(records)
-
-    metadata_path = output_dir / "pagerank_environment.json"
-    with metadata_path.open("w", encoding="utf-8") as file:
-        json.dump(metadata, file, indent=2)
-
-    print("\n" + "=" * 65)
-    print("BENCHMARK SUMMARY")
-    print("=" * 65)
-
-    for row in summarize_records(records):
-        print(
-            f"{row['algorithm']:<18} "
-            f"nodes={row['nodes']:<5} "
-            f"workers={row['workers']} "
-            f"mean={row['mean_seconds']:.6f}s "
-            f"std={row['stdev_seconds']:.6f}s "
-            f"converged={row['all_converged']}"
+    if args.workload == "pagerank":
+        records = benchmark_pagerank.run_benchmarks(
+            sizes=sizes,
+            workers=args.workers,
+            repeats=args.repeats,
+            edge_probability=args.edge_probability,
         )
+        benchmark_pagerank.save_experiment_results(records, args.output)
 
-    print("\nSaved files:")
-    for path in paths.values():
-        print(f"  {path}")
-    print(f"  {metadata_path}")
-
-    print("\nAll benchmark runs completed successfully.")
+    else:
+        records = benchmark_kmeans.run_benchmarks(
+            sizes=sizes,
+            workers=args.workers,
+            repeats=args.repeats,
+            clusters=args.clusters,
+        )
+        benchmark_kmeans.save_experiment_results(records, args.output)
 
 
 if __name__ == "__main__":
