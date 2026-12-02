@@ -1,6 +1,6 @@
-# worker.py — Defines what each worker does.
+# framework/worker.py
 #
-# Worker process implementation.
+# Defines what each worker does.
 
 import os
 from collections import defaultdict
@@ -29,195 +29,100 @@ from framework.communication import (
 
 
 def combine(operation, pairs):
-    # Combiner (paper section 4.3): merge the values for each key with the reduce function before they
-    # leave this worker, so it sends at most one pair per key instead of one per map output.
+    # Run REDUCE function on MAP output so that we only send back one pair per key
 
     groups = defaultdict(list)
 
     for key, value in pairs:
         groups[key].append(value)
 
-    return [
-        execute_reduce(operation, key, values)
-        for key, values in groups.items()
-    ]
+    return [execute_reduce(operation, key, values) for key, values in groups.items()]
 
 
 def worker_main(worker_id, task_queue, result_queue):
-    """Process tasks until a STOP message is received."""
-
+    cached_records = []
     pid = os.getpid()
 
-    print(
-        f"[Worker {worker_id}] Started with PID {pid}",
-        flush=True,
-    )
+    print(f"[Worker {worker_id}] Started with PID {pid}", flush=True)
 
-    # Graph topology persists across cached MapReduce tasks.
+    # The graph cache stays around between tasks
     graph_cache = WorkerGraphCache()
 
-    # Input records that are mapped again every iteration, such as k-means points.
-    cached_records = []
-
-    while True:
+    # Keep running tasks until the master sends a STOP
+    while (True):
         task = task_queue.get()
-
         task_id = task["task_id"]
         task_type = task["type"]
         payload = task["payload"]
 
-        if task_type == TASK_STOP:
-            result_queue.put(
-                make_result(
-                    task_id,
-                    worker_id,
-                    pid,
-                    RESULT_STOPPED,
-                )
-            )
+        if (task_type == TASK_STOP):
+            result_queue.put(make_result(task_id, worker_id, pid, RESULT_STOPPED))
 
-            print(
-                f"[Worker {worker_id}] Stopping",
-                flush=True,
-            )
+            print(f"[Worker {worker_id}] Stopping", flush=True)
             break
 
         try:
-            # ------------------------------------------
-            # BASIC WORKER OPERATIONS
-            # ------------------------------------------
-
-            if task_type == TASK_PING:
+            if (task_type == TASK_PING):
                 value = "PONG"
 
-            elif task_type == TASK_SQUARE:
-                if type(payload) not in (int, float):
-                    raise ValueError(
-                        "SQUARE requires a number"
-                    )
-
+            elif (task_type == TASK_SQUARE):
                 value = payload * payload
 
-            # ------------------------------------------
-            # BASELINE MAPREDUCE
-            # ------------------------------------------
-
-            elif task_type == TASK_MAP:
+            elif (task_type == TASK_MAP):
                 operation = payload["operation"]
                 records = payload["records"]
-
                 value = []
                 for input_key, input_value in records:
-                    value.extend(
-                        execute_map(
-                            operation,
-                            input_key,
-                            input_value,
-                        )
-                    )
+                    value.extend(execute_map(operation, input_key, input_value))
 
                 value = combine(payload["combiner"], value)
 
-            elif task_type == TASK_REDUCE:
+            elif (task_type == TASK_REDUCE):
                 operation = payload["operation"]
                 groups = payload["groups"]
-
                 value = []
                 for key, values in groups.items():
-                    value.append(
-                        execute_reduce(
-                            operation,
-                            key,
-                            values,
-                        )
-                    )
+                    value.append(execute_reduce(operation, key, values))
 
-            # ------------------------------------------
-            # WORKER GRAPH CACHING
-            # ------------------------------------------
-
-            elif task_type == TASK_CACHE_GRAPH:
+            elif (task_type == TASK_CACHE_GRAPH):
                 partition = payload["graph_partition"]
+                cached_nodes = graph_cache.load(partition)
+                value = {"cached_nodes": cached_nodes}
 
-                cached_nodes = graph_cache.load(
-                    partition
-                )
-
-                value = {
-                    "cached_nodes": cached_nodes,
-                }
-
-            elif task_type == TASK_MAP_CACHED:
+            elif (task_type == TASK_MAP_CACHED):
                 operation = payload["operation"]
                 ranks = payload["ranks"]
-
                 value = []
                 for node, rank in ranks.items():
-                    value.extend(
-                        graph_cache.map_cached(
-                            operation=operation,
-                            node=node,
-                            rank=rank,
-                        )
-                    )
+                    value.extend(graph_cache.map_cached(operation, node, rank))
 
                 value = combine(payload["combiner"], value)
 
-            elif task_type == TASK_CLEAR_CACHE:
+            elif (task_type == TASK_CLEAR_CACHE):
                 graph_cache.clear()
 
-                value = {
-                    "cached_nodes": graph_cache.size(),
-                }
+                value = {"cached_nodes": graph_cache.size()}
 
-            # ------------------------------------------
-            # WORKER RECORD CACHING
-            # ------------------------------------------
-
-            elif task_type == TASK_CACHE_RECORDS:
+            elif (task_type == TASK_CACHE_RECORDS):
                 cached_records = list(payload["records"])
+                value = {"cached_records": len(cached_records)}
 
-                value = {
-                    "cached_records": len(cached_records),
-                }
-
-            elif task_type == TASK_MAP_CACHED_RECORDS:
-                # Every cached record's value is paired with the broadcast value, the only input that changes.
+            elif (task_type == TASK_MAP_CACHED_RECORDS):
                 operation = payload["operation"]
                 broadcast = payload["broadcast"]
-
                 value = []
+
                 for input_key, input_value in cached_records:
-                    value.extend(
-                        execute_map(
-                            operation,
-                            input_key,
-                            (input_value, broadcast),
-                        )
-                    )
+                    value.extend(execute_map(operation, input_key, (input_value, broadcast)))
 
                 value = combine(payload["combiner"], value)
 
             else:
-                raise ValueError(
-                    f"Unknown task type: {task_type}"
-                )
+                raise ValueError(f"Unknown task type: {task_type}")
 
-            result = make_result(
-                task_id,
-                worker_id,
-                pid,
-                RESULT_SUCCESS,
-                value=value,
-            )
+            result = make_result(task_id, worker_id, pid, RESULT_SUCCESS, value)
 
-        except Exception as exc:
-            result = make_result(
-                task_id,
-                worker_id,
-                pid,
-                RESULT_ERROR,
-                error=str(exc),
-            )
+        except Exception as e:
+            result = make_result(task_id, worker_id, pid, RESULT_ERROR, error=str(e))
 
         result_queue.put(result)

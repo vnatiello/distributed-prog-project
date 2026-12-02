@@ -1,6 +1,6 @@
 # tests/test_pagerank.py
 #
-# Checks every PageRank variant against answers computed independently of the framework.
+# Check every PageRank version against ranks calculated without the framework
 
 import contextlib
 import io
@@ -14,43 +14,37 @@ VARIANTS = {
     "cached": run_cached_iterative_pagerank,
 }
 
-# A cycle (A -> B -> C -> A), a dangling node (D) and a node nothing links to (E).
+# A -> B -> C -> A is a cycle, D has no outgoing links and nothing links to E
 GRAPH = {"A": ["B"], "B": ["C"], "C": ["A", "D"], "D": [], "E": ["A"]}
-
-
-def reference_pagerank(graph, damping=0.85, iterations=500):
-    # Sequential power iteration, written without any framework code.
-
-    n = len(graph)
-    ranks = {node: 1 / n for node in graph}
-
-    for _ in range(iterations):
-        dangling = sum(ranks[node] for node, out in graph.items() if (not out))
-        new = {node: (1 - damping) / n + damping * dangling / n for node in graph}
-
-        for node, out in graph.items():
-            for target in out:
-                new[target] += damping * ranks[node] / len(out)
-        ranks = new
-
-    return ranks
-
-
-def run_quietly(variant, graph, workers):
-    with contextlib.redirect_stdout(io.StringIO()):
-        return variant(graph, num_workers=workers, tolerance=1e-10, max_iterations=500)
 
 
 class PageRankTest(unittest.TestCase):
     def test_variants_match_reference(self):
-        # Every variant, at any worker count, must agree with a sequential implementation.
+        # Every version should match a sequential implementation no matter how many
+        # workers there are
 
-        expected = reference_pagerank(GRAPH)
+        # Sequential power iteration that doesn't use any framework code
+        damping = 0.85
+        n = len(GRAPH)
+        ranks = {node: 1 / n for node in GRAPH}
+
+        for _ in range(500):
+            dangling = sum(ranks[node] for node, out in GRAPH.items() if (not out))
+            new = {node: (1 - damping) / n + damping * dangling / n for node in GRAPH}
+
+            for node, out in GRAPH.items():
+                for target in out:
+                    new[target] += damping * ranks[node] / len(out)
+            ranks = new
+
+        expected = ranks
 
         for name, variant in VARIANTS.items():
             for workers in (1, 4):
                 with self.subTest(variant=name, workers=workers):
-                    result = run_quietly(variant, GRAPH, workers)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        result = variant(GRAPH, num_workers=workers, tolerance=1e-10, max_iterations=500)
+
                     self.assertTrue(result["converged"])
                     for node, rank in expected.items():
                         self.assertAlmostEqual(result["ranks"][node], rank, delta=1e-8)

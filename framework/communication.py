@@ -1,10 +1,9 @@
-# communication.py
+# framework/communication.py
 #
-# Message definitions for master-worker communication.
+# Messages sent between the master and the workers
 
-# Basic worker tasks.
-TASK_PING = "PING" # # Used to verify communication between the master and
-
+# Basic worker tasks
+TASK_PING = "PING" # Used to verify communication between the master and a worker
 TASK_SQUARE = "SQUARE"
 TASK_STOP = "STOP"
 
@@ -28,7 +27,6 @@ RESULT_STOPPED = "STOPPED"
 
 
 def make_task(task_id, task_type, payload=None):
-    """Create a task message for a worker."""
     return {
         "task_id": task_id,
         "type": task_type,
@@ -36,15 +34,7 @@ def make_task(task_id, task_type, payload=None):
     }
 
 
-def make_result(
-    task_id,
-    worker_id,
-    pid,
-    status,
-    value=None,
-    error=None,
-):
-    """Create a worker response message."""
+def make_result(task_id, worker_id, pid, status, value=None, error=None):
     return {
         "task_id": task_id,
         "worker_id": worker_id,

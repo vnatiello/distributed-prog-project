@@ -1,5 +1,6 @@
-
-# Demonstrate PageRank using the Iterative MapReduce extension.
+# demo_iterative_pagerank.py
+#
+# Run PageRank on the sample graph with the iterative extension
 
 from algorithms.graph_generator import create_sample_graph
 from algorithms.pagerank import run_iterative_pagerank
@@ -16,13 +17,7 @@ def main():
 
     print("\nRunning PageRank using the iterative extension...")
 
-    result = run_iterative_pagerank(
-        graph=graph,
-        num_workers=4,
-        damping_factor=0.85,
-        tolerance=1e-6,
-        max_iterations=100,
-    )
+    result = run_iterative_pagerank(graph, num_workers=4, damping_factor=0.85, tolerance=1e-6, max_iterations=100)
 
     print("\n=== Final PageRank Scores ===")
 
@@ -36,11 +31,9 @@ def main():
 
     print("\n=== Convergence History ===")
 
-    for iteration, error in enumerate(
-        result["convergence_history"], start=1
-    ):
+    for iteration, error in enumerate(result["convergence_history"], start=1):
         print(f"Iteration {iteration:3d}: error = {error:.10f}")
 
 
-if __name__ == "__main__":
+if (__name__ == "__main__"):
     main()

@@ -1,9 +1,6 @@
-# Create a demonstration program
-
+# demo_pagerank.py
+#
 # this is a small script that starts the master, executes one PageRank iteration, and prints the results.
-
-
-"""Demonstrate one PageRank iteration using traditional MapReduce."""
 
 import os
 
@@ -19,7 +16,6 @@ from framework.master import Master
 
 def main():
     graph = create_sample_graph()
-
     ranks = initialize_pagerank(graph)
 
     print("=== Baseline PageRank Demonstration ===")
@@ -34,13 +30,9 @@ def main():
     try:
         master.start()
 
-        print("\nExecuting one MapReduce PageRank iteration...")
+        print("\nRunning one PageRank iteration")
 
-        new_records = pagerank_iteration(
-            master=master,
-            records=prepare_pagerank_records(graph, ranks),
-            damping_factor=0.85,
-        )
+        new_records = pagerank_iteration(master, prepare_pagerank_records(graph, ranks), damping_factor=0.85)
         new_ranks = records_to_ranks(new_records)
 
         print("\nUpdated PageRank scores:")
@@ -61,8 +53,8 @@ def main():
     finally:
         master.shutdown()
 
-    print("\nPageRank demonstration completed.")
+    print("\nDone")
 
 
-if __name__ == "__main__":
+if (__name__ == "__main__"):
     main()

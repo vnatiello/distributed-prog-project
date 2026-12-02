@@ -1,16 +1,15 @@
 # baseline/reducer.py
 #
-# Reusable Reduce operations for the baseline MapReduce engine.
+# Reduce functions the workers can run, looked up by name
 
 
 def sum_reducer(key, values):
-    # Sum all values associated with one key.
     return (key, sum(values))
 
 
 def pagerank_reducer(key, values):
-    # Sum incoming PageRank contributions for one node and reattach its links, taken from the one value
-    # that has them.
+    # Add up the rank sent to this node and put its links back on. Only one of
+    # the values carries the links, the others have None there
 
     links = None
     incoming_rank = 0.0
@@ -24,7 +23,7 @@ def pagerank_reducer(key, values):
 
 
 def pagerank_cached_reducer(key, values):
-    # Sum incoming PageRank contributions for one node.
+    # Add up the rank sent to this node
 
     incoming_rank = sum(values)
 
@@ -32,7 +31,8 @@ def pagerank_cached_reducer(key, values):
 
 
 def kmeans_reducer(key, values):
-    # Add up the points assigned to one center and count them. The new center is total / count.
+    # Add up the points assigned to this center and count them. The master
+    # divides the total by the count to get the new center
 
     points = [point for point, _ in values]
     total = tuple(sum(coordinates) for coordinates in zip(*points))
@@ -50,8 +50,6 @@ REDUCE_OPERATIONS = {
 
 
 def execute_reduce(operation_name, key, values):
-    # Execute a registered Reduce operation.
-
     if (operation_name not in REDUCE_OPERATIONS):
         raise ValueError(f"Unknown Reduce operation: {operation_name}")
 

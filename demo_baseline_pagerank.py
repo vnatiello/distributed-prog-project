@@ -1,5 +1,6 @@
-
-"""Demonstrate repeated baseline PageRank execution."""
+# demo_baseline_pagerank.py
+#
+# Run baseline PageRank on the sample graph until it converges
 
 from algorithms.graph_generator import create_sample_graph
 from algorithms.pagerank import run_baseline_pagerank
@@ -14,15 +15,9 @@ def main():
     for node, neighbors in graph.items():
         print(f"{node} -> {neighbors}")
 
-    print("\nStarting PageRank iterations...\n")
+    print("\nIterations:")
 
-    result = run_baseline_pagerank(
-        graph=graph,
-        num_workers=4,
-        damping_factor=0.85,
-        tolerance=1e-6,
-        max_iterations=100,
-    )
+    result = run_baseline_pagerank(graph, num_workers=4, damping_factor=0.85, tolerance=1e-6, max_iterations=100)
 
     print("\n=== Final PageRank Results ===")
 
@@ -35,5 +30,5 @@ def main():
     print(f"Total rank: {sum(result['ranks'].values()):.10f}")
 
 
-if __name__ == "__main__":
+if (__name__ == "__main__"):
     main()

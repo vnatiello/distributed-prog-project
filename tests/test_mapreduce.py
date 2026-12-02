@@ -1,6 +1,6 @@
 # tests/test_mapreduce.py
 #
-# Tests for the core MapReduce engine: word count gives the same result at any worker count.
+# Automated tests for our MapReduce engine
 
 import unittest
 from collections import Counter
@@ -16,7 +16,7 @@ LINES = [
 
 class MapReduceTest(unittest.TestCase):
     def test_word_count_matches_counter(self):
-        # The result must not depend on how many workers split the input.
+        # The result shouldn't change based on how many workers split up the input
 
         expected = dict(Counter(word for line in LINES for word in line.lower().split()))
 

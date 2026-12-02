@@ -1,6 +1,6 @@
+# demo_mapreduce.py
+#
 # Test MapReduce implementation manually
-
-# Demonstrate traditional MapReduce execution.
 
 from framework.master import Master
 
@@ -36,5 +36,5 @@ def main():
         master.shutdown()
 
 
-if __name__ == "__main__":
+if (__name__ == "__main__"):
     main()
