@@ -29,7 +29,6 @@ def validate_graph(graph):
 
 # creates larger directed graphs for later experiments.
 def generate_random_graph(num_nodes, edge_probability=0.2, seed=42):
-
     rng = random.Random(seed)
     graph = {node: [] for node in range(num_nodes)}
 

@@ -33,7 +33,6 @@ def execute_algorithm(algorithm, points, clusters, num_workers, count_bytes=Fals
 
 
 def calculate_message_complexity(result):
-
     iteration_stats = result["iteration_stats"]
     setup_stats = result.get("setup_stats", {})
     iteration_messages = []

@@ -1,28 +1,13 @@
 # Extended MapReduce Framework
 
-**ECE 382N — Distributed Systems**  
+**ECE 382N - Distributed Systems**  
 **University of Texas at Austin | Fall 2026**
 
 **Project:** Extending MapReduce Framework  
 **Team Members:** Franca Lauscher and Vincent Natiello  
 **Instructor:** Professor Vijay K. Garg
 
-## Project Overview
-
-This project investigates why the MapReduce programming model handles iterative algorithms poorly, and extends it to support them.
-
-A MapReduce job runs one map phase and one reduce phase over its input. An iterative algorithm such as PageRank or k-means needs one job per iteration, so plain MapReduce starts new workers for every job and sends them all of the input again, including data that never changes between iterations.
-
-We built a MapReduce framework in Python, with the workers as separate processes on one machine, and extended it with the **Iterative MapReduce** pattern:
-
-1. **Long-lived workers:** one set of workers runs every iteration, under a controller that repeats the job until it converges or reaches an iteration limit.
-2. **Worker-side caching:** each worker keeps the input that doesn't change between iterations (its part of the graph, or its points), so each iteration sends only what changes (the ranks, or the current centers).
-
-Word Count demonstrates the basic framework. PageRank and k-means evaluate the extension: each runs in three versions (Baseline, Iterative and Cached Iterative), compared on run time, data sent through the master, and scaling from 1 to 16 workers.
-
-## Framework Architecture
-
-The system runs on one machine, with the master and each worker as a separate operating-system process (Python `multiprocessing`).
+## Architecture
 
 ### Master Process
 
@@ -49,15 +34,11 @@ For iterative jobs, workers can keep data between tasks:
 - **Graph cache (PageRank):** the master deals the nodes out to the workers in turn, and each worker keeps the links of its nodes. Each iteration then sends each worker only its nodes' current ranks.
 - **Record cache (k-means):** each worker keeps its piece of the input, its points. Each iteration then sends every worker only the current centers.
 
-### Worker Configurations
-
-The experiments use 1, 2, 4, 8 and 16 workers on one machine with 16 logical CPUs.
-
 ## Implemented Features
 
 ### Baseline MapReduce
 
-Follows the programming model of Dean and Ghemawat: user-defined map(k1, v1) → list(k2, v2) and reduce(k2, list(v2)) functions, with the framework handling input splitting, grouping by key and distributing the work. Map and reduce operations are registered by name in `baseline/mapper.py` and `baseline/reducer.py`.
+Follows the programming model of Dean and Ghemawat: user-defined map(k1, v1) -> list(k2, v2) and reduce(k2, list(v2)) functions, with the framework handling input splitting, grouping by key and distributing the work. Map and reduce operations are registered by name in `baseline/mapper.py` and `baseline/reducer.py`.
 
 Because every reducer is also run as a combiner, a reducer must give the same result when applied to partial groups of values, and return values in the same form as its inputs.
 
@@ -71,8 +52,6 @@ Counts the words in `data/input.txt` with one MapReduce job and writes the count
 
 ### PageRank
 
-Three versions, in `algorithms/pagerank.py`:
-
 - **Baseline:** each iteration is an independent MapReduce job with new workers. Each node's links travel through the job with it, so one job's output is the next job's input (following Lin and Dyer, Section 5.3). Between jobs, the master applies the damping factor and shares out the rank held by nodes without outgoing links.
 - **Iterative:** the same job every iteration, run by one set of workers under the Iterative MapReduce controller.
 - **Cached Iterative:** each worker keeps its part of the graph, so each iteration sends only the ranks, and the job carries no links.
@@ -80,10 +59,6 @@ Three versions, in `algorithms/pagerank.py`:
 ### k-means
 
 Three versions with the same structure as PageRank, in `algorithms/kmeans.py`. The mapper assigns each point to its nearest center and emits the point with a count of one; the reducer adds up the points and counts for each center; the master divides to get the new centers. Cached Iterative keeps the points on the workers, so each iteration sends only the current centers.
-
-### Message Counting
-
-Every PageRank and k-means run reports the messages that passed through the master in each iteration and, for the cached versions, in the one-time cache setup. With `count_bytes=True`, it also reports their sizes in bytes; this is off by default, because measuring sizes slows a run down. The benchmarks record both.
 
 ## Project Structure
 
@@ -263,19 +238,19 @@ The runs took 22 iterations at 10,000 points and 62 at 100,000 points.
 
 ### Observations
 
-- Baseline was the slowest in every configuration of both workloads. Starting new worker processes for every iteration costs 0.6–0.9 seconds per run on the small PageRank graphs (10–100 nodes), where Iterative and Cached Iterative finish in 49–78 ms.
-- Caching the graph removed 71–99% of PageRank's per-iteration traffic, more on larger graphs. The one-time setup costs about a quarter of one uncached iteration (3.8 MB against 15.3 MB at 4,000 nodes).
-- Cached Iterative PageRank was 1.4–4.0 times faster than Iterative at 500–1,000 nodes, 3.1–4.0 times at 2,000 nodes and 4.2–5.7 times at 4,000 nodes.
+- Baseline was the slowest in every configuration of both workloads. Starting new worker processes for every iteration costs 0.6-0.9 seconds per run on the small PageRank graphs (10-100 nodes), where Iterative and Cached Iterative finish in 49-78 ms.
+- Caching the graph removed 71-99% of PageRank's per-iteration traffic, more on larger graphs. The one-time setup costs about a quarter of one uncached iteration (3.8 MB against 15.3 MB at 4,000 nodes).
+- Cached Iterative PageRank was 1.4-4.0 times faster than Iterative at 500-1,000 nodes, 3.1-4.0 times at 2,000 nodes and 4.2-5.7 times at 4,000 nodes.
 - On the largest graphs, PageRank's Baseline and Iterative came close (8.0 and 6.8 seconds at 4,000 nodes on one worker), because resending the graph every iteration outweighs worker startup.
-- More workers helped PageRank up to 8 workers: at 4,000 nodes, 8 workers were 3.9–4.2 times faster than 1, and at 1,000 nodes 1.5–2.7 times. 16 workers were slower than 8 for every PageRank size and implementation except Iterative at 4,000 nodes.
+- More workers helped PageRank up to 8 workers: at 4,000 nodes, 8 workers were 3.9-4.2 times faster than 1, and at 1,000 nodes 1.5-2.7 times. 16 workers were slower than 8 for every PageRank size and implementation except Iterative at 4,000 nodes.
 - As workers were added, Cached Iterative's PageRank traffic grew (from 219 KB to 1.6 MB per iteration at 4,000 nodes). Each worker's combiner can only merge its own map output, so more workers send more partial sums through the master.
-- Caching the points removed 92–99.9% of k-means' per-iteration traffic. Only the 16 centers go out, and one partial sum per cluster comes back from each worker: 2–26 KB per iteration instead of 0.3–3.0 MB. The setup costs a little less than one uncached iteration.
+- Caching the points removed 92-99.9% of k-means' per-iteration traffic. Only the 16 centers go out, and one partial sum per cluster comes back from each worker: 2-26 KB per iteration instead of 0.3-3.0 MB. The setup costs a little less than one uncached iteration.
 - In the Cached Iterative version, k-means gained much more from additional workers than PageRank, because each point needs real computation (its distance to all 16 centers) for little data. At 100,000 points, Cached Iterative was 10.2 times faster on 16 workers than on 1, and Iterative 4.4 times.
 - Cached Iterative's advantage over Iterative in k-means grew with the number of workers, from 1.7 times on 1 worker to 4.0 times on 16 at 100,000 points: as the computation is spread out, resending the points becomes the largest remaining cost.
 - Baseline k-means was fastest at 8 workers for 100,000 points and at 4 for 10,000; with more workers, starting them for every iteration (62 or 22 times) outweighed the gain.
 - The two k-means sizes converged in different numbers of iterations (22 and 62) because each starts from its own first 16 points, so compare implementations within a size rather than run times across sizes.
 
-Overall, keeping static data on the workers gave the largest and most consistent improvement in both workloads, cutting the data through the master by 71–99.9% per iteration. How much additional workers helped depended on how much computation each byte carries: k-means kept speeding up through 16 workers at 100,000 points, while PageRank mostly stopped improving at about 8. Because k-means still improved at 16 workers, the machine's 16 CPUs are unlikely to be PageRank's limit; the master, which handles all intermediate data, is the more likely bottleneck.
+Overall, keeping static data on the workers gave the largest and most consistent improvement in both workloads, cutting the data through the master by 71-99.9% per iteration. How much additional workers helped depended on how much computation each byte carries: k-means kept speeding up through 16 workers at 100,000 points, while PageRank mostly stopped improving at about 8. Because k-means still improved at 16 workers, the machine's 16 CPUs are unlikely to be PageRank's limit; the master, which handles all intermediate data, is the more likely bottleneck.
 
 ## Limitations
 

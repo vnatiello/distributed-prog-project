@@ -119,10 +119,10 @@ class Master:
         return stats
 
     def initialize_graph_cache(self, graph):
-        # Split the nodes between the workers round-robin
         partitions = {worker_id: {} for worker_id in range(1, self.num_workers + 1)}
         task_ids = []
 
+        # Split the nodes between the workers
         for index, (node, neighbors) in enumerate(graph.items()):
             worker_id = (index % self.num_workers) + 1
             partitions[worker_id][node] = list(neighbors)
@@ -160,7 +160,7 @@ class Master:
     def split_input(self, input_data):
         records = list(input_data)
 
-        # Split the input into one contiguous chunk per worker
+        # Split the input into one chunk per worker
         size, extra = divmod(len(records), self.num_workers)
         splits = []
         start = 0
@@ -228,7 +228,6 @@ class Master:
 
         return self.run_reduce_phase(intermediate_pairs, reduce_operation)
 
-
     def run_cached_mapreduce(self, graph, ranks, map_operation="pagerank_cached", reduce_operation="pagerank_cached"):
         worker_ranks = [{} for _ in range(self.num_workers)]
         map_task_ids = []
@@ -257,10 +256,10 @@ class Master:
 
         return self.run_reduce_phase(intermediate_pairs, reduce_operation)
 
-
     def initialize_record_cache(self, input_data):
         task_ids = []
 
+        # Send each worker its split of the input
         for worker_id, split in enumerate(self.split_input(input_data), start=1):
             task_id = self.submit(worker_id, TASK_CACHE_RECORDS, {"records": split})
 
@@ -277,7 +276,7 @@ class Master:
     def run_cached_records_mapreduce(self, broadcast, map_operation, reduce_operation):
         map_task_ids = []
 
-        # Each worker maps its cached records again with the new broadcast value.
+        # Each worker runs another MAP task on its cached records with the new broadcast value
         for worker_id in range(1, self.num_workers + 1):
             task_id = self.submit(
                 worker_id,

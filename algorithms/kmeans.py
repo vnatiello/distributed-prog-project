@@ -14,9 +14,8 @@ from framework.master import Master
 
 
 def generate_points(num_points, num_clusters, spread=5.0, seed=42):
-
     rng = random.Random(seed)
-    
+
     # Generate points scattered around random centers in a 100 x 100 square.
     centers = [(rng.uniform(0, 100), rng.uniform(0, 100)) for _ in range(num_clusters)]
     points = []
@@ -29,7 +28,6 @@ def generate_points(num_points, num_clusters, spread=5.0, seed=42):
 
 
 def initialize_centroids(points, num_clusters):
-
     # First check that we have enough points for the number of clusters
     if (not (1 <= num_clusters <= len(points))):
         raise ValueError("num_clusters must be between 1 and the number of points")
@@ -41,7 +39,6 @@ def initialize_centroids(points, num_clusters):
 
 
 def update_centroids(centroids, totals):
-
     new_centroids = list(centroids)
 
     # Move each center to the mean of the points assigned to it. If a center
@@ -53,7 +50,6 @@ def update_centroids(centroids, totals):
 
 
 def calculate_movement(old_centroids, new_centroids):
-
     # Find the largest distance any center moved
     movement = max(math.dist(old, new) for old, new in zip(old_centroids, new_centroids))
 
@@ -61,7 +57,6 @@ def calculate_movement(old_centroids, new_centroids):
 
 
 def kmeans_iteration(master, points, centroids):
-
     # First key each point by its index and attach the current centers. The
     # mapper needs them to find the nearest center
     records = [(index, (point, centroids)) for index, point in enumerate(points)]
@@ -76,7 +71,6 @@ def kmeans_iteration(master, points, centroids):
 
 
 def run_baseline_kmeans(points, num_clusters, num_workers=4, tolerance=1e-6, max_iterations=100, count_bytes=False):
-
     centroids = initialize_centroids(points, num_clusters)
     convergence_history = []
     converged = False
@@ -117,7 +111,6 @@ def run_baseline_kmeans(points, num_clusters, num_workers=4, tolerance=1e-6, max
 
 
 def run_iterative_kmeans(points, num_clusters, num_workers=4, tolerance=1e-6, max_iterations=100, count_bytes=False):
-
     initial_centroids = initialize_centroids(points, num_clusters)
     controller = IterativeMapReduce(max_iterations, tolerance)
     master = Master(num_workers, count_bytes=count_bytes)
@@ -157,7 +150,6 @@ def run_cached_iterative_kmeans(
     max_iterations=100,
     count_bytes=False,
 ):
-
     initial_centroids = initialize_centroids(points, num_clusters)
     controller = IterativeMapReduce(max_iterations, tolerance)
     master = Master(num_workers, count_bytes=count_bytes)

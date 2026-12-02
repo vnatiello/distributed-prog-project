@@ -12,7 +12,7 @@ class IterativeMapReduce:
 
     def run(self, initial_state, iteration_fn, convergence_fn):
         # Keep running iterations until the error drops below the tolerance or we hit
-        # max_iterations.
+        # max_iterations
 
         state = initial_state
         convergence_history = []
