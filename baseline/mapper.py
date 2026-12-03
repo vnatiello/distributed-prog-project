@@ -52,8 +52,7 @@ def pagerank_mapper(key, value):
 
 
 def kmeans_mapper(key, value):
-    # Find the nearest center to the point. The output value is (point, 1), which
-    # lets the reducer add up the points and count them at the same time
+    # Find the nearest center to the point.
 
     point, centers = value
 
