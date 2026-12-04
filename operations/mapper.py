@@ -1,17 +1,8 @@
-# baseline/mapper.py
+# operations/mapper.py
 #
 # Map functions the workers can run, looked up by name
 
 import math
-
-
-def identity_mapper(key, value):
-    return [(key, value)]
-
-
-def emit_one_mapper(key, value):
-    # Emit the value as the key with a count of 1
-    return [(value, 1)]
 
 
 # Added the Word Count Mapper
@@ -66,8 +57,6 @@ def kmeans_mapper(key, value):
 
 
 MAP_OPERATIONS = {
-    "identity": identity_mapper,
-    "emit_one": emit_one_mapper,
     "word_count": word_count_mapper,
     "pagerank": pagerank_mapper,
     "pagerank_cached": pagerank_cached_mapper,

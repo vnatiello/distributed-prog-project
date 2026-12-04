@@ -2,7 +2,7 @@
 #
 # This Create a worker-local cache helper
 
-from baseline.mapper import execute_map
+from operations.mapper import execute_map
 
 
 class WorkerGraphCache:
@@ -27,9 +27,3 @@ class WorkerGraphCache:
         neighbors = self.graph[node]
 
         return execute_map(operation, node, (neighbors, rank))
-
-    def clear(self):
-        self.graph.clear()
-
-    def size(self):
-        return len(self.graph)

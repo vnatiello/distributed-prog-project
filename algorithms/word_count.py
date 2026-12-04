@@ -1,4 +1,4 @@
-# baseline/word_count.py
+# algorithms/word_count.py
 #
 # connecting the Word Count application to the existing MapReduce framework.
 

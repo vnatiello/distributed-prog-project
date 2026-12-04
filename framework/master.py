@@ -9,14 +9,11 @@ import multiprocessing as mp
 from collections import defaultdict
 
 from framework.communication import (
-    TASK_PING,
-    TASK_SQUARE,
     TASK_STOP,
     TASK_MAP,
     TASK_REDUCE,
     TASK_MAP_CACHED,
     TASK_CACHE_GRAPH,
-    TASK_CLEAR_CACHE,
     TASK_CACHE_RECORDS,
     TASK_MAP_CACHED_RECORDS,
     RESULT_SUCCESS,
@@ -138,25 +135,6 @@ class Master:
             if (result["status"] != RESULT_SUCCESS):
                 raise RuntimeError(f"Graph cache initialization failed: {result.get('error')}")
 
-        return {
-            "partitions": partitions,
-            "worker_results": results,
-        }
-
-    def clear_graph_cache(self):
-        task_ids = []
-
-        for worker_id in range(1, self.num_workers + 1):
-            task_ids.append(self.submit(worker_id, TASK_CLEAR_CACHE))
-
-        results = self.collect(task_ids)
-
-        for result in results:
-            if (result["status"] != RESULT_SUCCESS):
-                raise RuntimeError(f"Graph cache clearing failed: {result.get('error')}")
-
-        return results
-
     def split_input(self, input_data):
         records = list(input_data)
 
@@ -271,8 +249,6 @@ class Master:
             if (result["status"] != RESULT_SUCCESS):
                 raise RuntimeError(f"Record cache initialization failed: {result.get('error')}")
 
-        return results
-
     def run_cached_records_mapreduce(self, broadcast, map_operation, reduce_operation):
         map_task_ids = []
 
@@ -296,23 +272,6 @@ class Master:
             intermediate_pairs.extend(result["value"])
 
         return self.run_reduce_phase(intermediate_pairs, reduce_operation)
-
-    def run_demo(self):
-        task_ids = []
-
-        # Send a PING and a SQUARE task to every worker
-        for worker_id in range(1, self.num_workers + 1):
-            task_ids.append(self.submit(worker_id, TASK_PING))
-
-            task_ids.append(self.submit(worker_id, TASK_SQUARE, worker_id))
-
-        results = self.collect(task_ids)
-
-        for result in results:
-            if (result["status"] != RESULT_SUCCESS):
-                raise RuntimeError(f"Worker task failed: {result}")
-
-        return results
 
     def shutdown(self):
         stop_ids = []

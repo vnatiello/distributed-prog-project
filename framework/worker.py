@@ -5,20 +5,17 @@
 import os
 from collections import defaultdict
 
-from baseline.mapper import execute_map
-from baseline.reducer import execute_reduce
+from operations.mapper import execute_map
+from operations.reducer import execute_reduce
 
 from framework.graph_cache import WorkerGraphCache
 
 from framework.communication import (
-    TASK_PING,
-    TASK_SQUARE,
     TASK_STOP,
     TASK_MAP,
     TASK_REDUCE,
     TASK_CACHE_GRAPH,
     TASK_MAP_CACHED,
-    TASK_CLEAR_CACHE,
     TASK_CACHE_RECORDS,
     TASK_MAP_CACHED_RECORDS,
     RESULT_SUCCESS,
@@ -62,13 +59,7 @@ def worker_main(worker_id, task_queue, result_queue):
             break
 
         try:
-            if (task_type == TASK_PING):
-                value = "PONG"
-
-            elif (task_type == TASK_SQUARE):
-                value = payload * payload
-
-            elif (task_type == TASK_MAP):
+            if (task_type == TASK_MAP):
                 operation = payload["operation"]
                 records = payload["records"]
                 value = []
@@ -97,11 +88,6 @@ def worker_main(worker_id, task_queue, result_queue):
                     value.extend(graph_cache.map_cached(operation, node, rank))
 
                 value = combine(payload["combiner"], value)
-
-            elif (task_type == TASK_CLEAR_CACHE):
-                graph_cache.clear()
-
-                value = {"cached_nodes": graph_cache.size()}
 
             elif (task_type == TASK_CACHE_RECORDS):
                 cached_records = list(payload["records"])

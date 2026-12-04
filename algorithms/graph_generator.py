@@ -5,16 +5,6 @@
 import random
 
 
-# creates a small graph with four nodes.
-def create_sample_graph():
-    return {
-        "A": ["B", "C"],
-        "B": ["C"],
-        "C": ["A"],
-        "D": [],
-    }
-
-
 # checks that every destination node exists in the graph.
 def validate_graph(graph):
     nodes = set(graph.keys())
@@ -41,21 +31,3 @@ def generate_random_graph(num_nodes, edge_probability=0.2, seed=42):
                 graph[source].append(destination)
 
     return graph
-
-
-if (__name__ == "__main__"):
-    sample_graph = create_sample_graph()
-
-    print("=== Sample PageRank Graph ===")
-
-    for node, neighbors in sample_graph.items():
-        print(f"{node} -> {neighbors}")
-
-    print("\nGraph valid:", validate_graph(sample_graph))
-
-    random_graph = generate_random_graph(num_nodes=5, edge_probability=0.3, seed=42)
-
-    print("\n=== Random Graph ===")
-
-    for node, neighbors in random_graph.items():
-        print(f"{node} -> {neighbors}")

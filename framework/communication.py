@@ -2,9 +2,6 @@
 #
 # Messages sent between the master and the workers
 
-# Basic worker tasks
-TASK_PING = "PING" # Used to verify communication between the master and a worker
-TASK_SQUARE = "SQUARE"
 TASK_STOP = "STOP"
 
 # Traditional MapReduce tasks.
@@ -14,7 +11,6 @@ TASK_REDUCE = "REDUCE"
 # Worker-local graph caching tasks.
 TASK_CACHE_GRAPH = "CACHE_GRAPH"
 TASK_MAP_CACHED = "MAP_CACHED"
-TASK_CLEAR_CACHE = "CLEAR_CACHE"
 
 # Worker-local caching of input records that every iteration maps again.
 TASK_CACHE_RECORDS = "CACHE_RECORDS"

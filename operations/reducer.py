@@ -1,4 +1,4 @@
-# baseline/reducer.py
+# operations/reducer.py
 #
 # Reduce functions the workers can run, looked up by name
 
