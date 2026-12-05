@@ -21,7 +21,6 @@ VERSIONS = {
 
 
 def main():
-    # First run every version on a new small set of points and a new large one
     small_points = generate_points(SMALL_POINTS, NUM_CLUSTERS, CLUSTER_SPREAD, seed=None)
     large_points = generate_points(LARGE_POINTS, NUM_CLUSTERS, CLUSTER_SPREAD, seed=None)
     small_results = run_versions(VERSIONS, small_points, NUM_CLUSTERS)
@@ -33,7 +32,6 @@ def main():
         centers = ", ".join(f"({x:.1f}, {y:.1f})" for x, y in result["centroids"])
         print(f"{name:<10} {centers}")
 
-    # Import matplotlib only after the runs
     import matplotlib.pyplot as plt
 
     plt.rcParams.update(CHART_STYLE)
@@ -45,14 +43,11 @@ def main():
         (large_points, large_results, 2),
     ]
 
-    # Next plot each input as plain points, then the same points colored by the
-    # center they ended up closest to in each version
     for row, (points, results, size) in enumerate(rows):
         input_ax = axes[row][0]
         input_ax.scatter([x for x, _ in points], [y for _, y in points], s=size, color=GRAY)
         input_ax.set_title(f"{len(points):,} points")
 
-        # Point an arrow from the input to its results
         arrow_ax = axes[row][1]
         arrow = {"arrowstyle": "-|>", "color": GRAY, "linewidth": 2, "mutation_scale": 25}
         arrow_ax.annotate("", xy=(1, 0.5), xytext=(0, 0.5), xycoords="axes fraction", arrowprops=arrow)

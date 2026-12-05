@@ -35,23 +35,18 @@ def main():
     for node in small_graph:
         print(f"{node:<6}" + "".join(f"{result['ranks'][node]:11.4f}" for result in small_results.values()))
 
-    # Import matplotlib only after the runs
     import matplotlib.pyplot as plt
 
     plt.rcParams.update(CHART_STYLE)
     figure, axes = plt.subplots(2, 5, figsize=(20, 10), width_ratios=[1, 0.3, 1, 1, 1], layout="constrained")
     figure.get_layout_engine().set(w_pad=0.3, h_pad=0.3)
 
-    # Each row holds a graph, its results, the size of an input node and how far
-    # apart the nodes have to be
     rows = [
         (small_graph, small_results, 500, 0.25),
         (large_graph, large_results, 300, 0.16),
     ]
 
     for row, (graph, results, node_size, min_distance) in enumerate(rows):
-        # Place the nodes at random spots, far enough apart that their circles
-        # don't overlap
         positions = {}
 
         for node in graph:
@@ -63,15 +58,11 @@ def main():
 
             positions[node] = position
 
-        # Point an arrow from the input to its results
         arrow_ax = axes[row][1]
         arrow = {"arrowstyle": "-|>", "color": GRAY, "linewidth": 2, "mutation_scale": 25}
         arrow_ax.annotate("", xy=(1, 0.5), xytext=(0, 0.5), xycoords="axes fraction", arrowprops=arrow)
         arrow_ax.axis("off")
 
-        # The input gives every node the same size. Each result sizes the nodes in
-        # proportion to their final rank, with the highest rank at four times the input
-        # size, and fills the top nodes with one color per place
         drawings = [(axes[row][0], {node: node_size for node in graph}, {}, f"{len(graph)} nodes")]
 
         for ax, (name, result) in zip(axes[row][2:], results.items()):
@@ -84,8 +75,6 @@ def main():
         for ax, sizes, fills, title in drawings:
             for node, neighbors in graph.items():
                 for neighbor in neighbors:
-                    # Stop each arrow at the edge of the circles it connects. A
-                    # marker's size is its area, so its radius is half the square root
                     arrow = {
                         "arrowstyle": "-|>",
                         "color": GRAY,
