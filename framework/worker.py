@@ -40,7 +40,7 @@ def worker_main(worker_id, task_queue, result_queue):
     cached_records = []
     pid = os.getpid()
 
-    print(f"[Worker {worker_id}] Started with PID {pid}", flush=True)
+    # print(f"[Worker {worker_id}] Started with PID {pid}", flush=True)
 
     # The graph cache stays around between tasks
     graph_cache = WorkerGraphCache()
@@ -55,7 +55,7 @@ def worker_main(worker_id, task_queue, result_queue):
         if (task_type == TASK_STOP):
             result_queue.put(make_result(task_id, worker_id, pid, RESULT_STOPPED))
 
-            print(f"[Worker {worker_id}] Stopping", flush=True)
+            # print(f"[Worker {worker_id}] Stopping", flush=True)
             break
 
         try:

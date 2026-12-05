@@ -59,8 +59,8 @@ class Master:
             self.task_queues.append(task_queue)
             self.workers.append(process)
 
-        print(f"[Master] PID: {os.getpid()}")
-        print(f"[Master] Started {self.num_workers} workers")
+        # print(f"[Master] PID: {os.getpid()}")
+        # print(f"[Master] Started {self.num_workers} workers")
 
     def submit(self, worker_id, task_type, payload=None):
         if (not self.started):
