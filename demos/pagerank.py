@@ -103,7 +103,7 @@ def main():
             ax.margins(0.15)
             ax.axis("off")
 
-    figure.suptitle("PageRank on MapReduce")
+    figure.suptitle("PageRank on MapReduce", fontsize=22)
     chart_path = Path(__file__).resolve().parent / "pagerank.png"
     figure.savefig(chart_path)
 

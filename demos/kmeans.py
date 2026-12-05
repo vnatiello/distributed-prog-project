@@ -78,7 +78,7 @@ def main():
             result_ax.scatter(center_xs, center_ys, s=150, marker="X", color=INK, edgecolors="white")
             result_ax.set_title(f"{name} Result")
 
-    figure.suptitle("k-means on MapReduce")
+    figure.suptitle("k-means on MapReduce", fontsize=22)
     chart_path = Path(__file__).resolve().parent / "kmeans.png"
     figure.savefig(chart_path)
 
